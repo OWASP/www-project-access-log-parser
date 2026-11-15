@@ -138,7 +138,7 @@ def autodetect_format(file_path, header_row):
           bool_continue = query_yes_no(f'The supplied header row had {int_hl} columns, but auto-detect identified the log file appears to have {int_lc}. Do you want to continue?\nHere is the auto-detect row followed by what was supplied:\n{autod_row}\n{supplied_row}\n')  # The code forces compliance on the header row. Getting the header row wrong will result in potentially undiserable results.
           if bool_continue == False:
             sys.exit()  
-    if bool_log_header_row and not "json" in dict_format:
+    if bool_log_header_row and not "json" in dict_format and dict_format['header_row']:
         return  '"' + '","'.join(dict_format['header_row']) + '"' #return auto detect header row
     return header_row #return user provided header_row
 
@@ -231,27 +231,28 @@ def CheckRemainingColumns(row_Check, intCurrentLoc, boolNumeric):#check for spec
     return -1
 
 def process_file(file_path, file_name, output_path, str_header_row = ""):
-    fileProcess(file_path, file_name, output_path, str_header_row)
+    # str_header_row must be passed by keyword: the 4th positional parameter of
+    # fileProcess() is original_output_path, not the header row.
+    fileProcess(file_path, file_name, output_path, str_header_row=str_header_row)
 
 def process_directory(input_path, output_path, str_header_row = "", file_types=None):
     with concurrent.futures.ThreadPoolExecutor() as executor:
         futures = []
-        
-        for file_name in os.listdir(input_path):
-            if file_types and not checkForFileTypeMatch(file_name, file_types):
-                continue
-            
-        for file_name in os.listdir(input_path):
 
+        for file_name in os.listdir(input_path):
             file_path = os.path.join(input_path, file_name)
 
             if os.path.isdir(file_path):
-                # Recursively process subdirectories
-                futures.append(executor.submit(process_directory, file_path, output_path))
-            else:
-                header_row = autodetect_format(file_path, str_header_row)  #todo: option to assume head row consistency and skip future checks  
-                # Process individual files
-                futures.append(executor.submit(process_file, file_path, file_name,output_path, header_row))
+                # Recursively process subdirectories (carry the header and file type filter down)
+                futures.append(executor.submit(process_directory, file_path, output_path, str_header_row, file_types))
+                continue
+
+            if file_types and not checkForFileTypeMatch(file_name, file_types):
+                continue #skip files that do not match the -t/--file-type filter
+
+            header_row = autodetect_format(file_path, str_header_row)  #todo: option to assume head row consistency and skip future checks  
+            # Process individual files
+            futures.append(executor.submit(process_file, file_path, file_name, output_path, header_row))
 
         # Wait for all futures to complete using `as_completed` iterator
         for future in concurrent.futures.as_completed(futures):
@@ -268,6 +269,7 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
     global columnCount
     boolIDSdetection = False
     int_line_count = 0
+    int_parse_errors = 0 #rows that could not be parsed and were written to the .errors file
     
     tmp_input_encoding = inputEncoding
     if overide_encoding != "":
@@ -359,179 +361,196 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
             reader = csv.reader(csvfile, delimiter=' ', quotechar=csv_quotechar)
             try:
               for r_row in reader: #loop through each row of input
+                  if not r_row: #blank line
+                      int_line_count +=1
+                      continue
                   if int_line_count < int_resume_line:
                     next(reader)
-                  queuedRows = [r_row]
-                  intCheckFirstUserInput = 0
-                  if strLineBeginingRE != "": #can we validate the row start with regex
-                      intListCount = 0
-                      boolMatch = re.match(strLineBeginingRE, r_row[0])
-                      if not boolMatch: #ensure first item has a valid value
-                          for testColumns in r_row:
-                              intListCount +=1
-                              if re.match(strLineBeginingRE, testColumns):
+                  try:
+                    queuedRows = [r_row]
+                    intCheckFirstUserInput = 0
+                    if strLineBeginingRE != "": #can we validate the row start with regex
+                        intListCount = 0
+                        boolMatch = re.match(strLineBeginingRE, r_row[0])
+                        if not boolMatch: #ensure first item has a valid value
+                            for testColumns in r_row:
+                                intListCount +=1
+                                if re.match(strLineBeginingRE, testColumns):
                                 
-                                  rowSlice = slice(intListCount -1, len(r_row))
-                                  queuedRows = [r_row[rowSlice]]
-                                  break
-                  if '\n' in "".join(r_row) and columnCount > 0: #handle newline in row 
-                      if len(r_row) / columnCount >= 2:
-                          intListCount = 0
-                          for testColumns in r_row:
-                              intListCount +=1
-                              if '\n' in testColumns:
-                                  queuedRows = [r_row[:intListCount]]
-                                  print ("Error on Row: " + "".join(r_row))
-                                  queuedRows[len(queuedRows)-1][intListCount-1] = testColumns[0:testColumns.find("\n")]
-                                  break
+                                    rowSlice = slice(intListCount -1, len(r_row))
+                                    queuedRows = [r_row[rowSlice]]
+                                    break
+                    if '\n' in "".join(r_row) and columnCount > 0: #handle newline in row 
+                        if len(r_row) / columnCount >= 2:
+                            intListCount = 0
+                            for testColumns in r_row:
+                                intListCount +=1
+                                if '\n' in testColumns:
+                                    queuedRows = [r_row[:intListCount]]
+                                    print ("Error on Row: " + "".join(r_row))
+                                    queuedRows[len(queuedRows)-1][intListCount-1] = testColumns[0:testColumns.find("\n")]
+                                    break
                                  
 
-                  for row in queuedRows:
-                      if columnCount == 0 and boolIIS == False:
-                          columnCount = len(row)#dynamic row length
+                    for row in queuedRows:
+                        if columnCount == 0 and boolIIS == False:
+                            columnCount = len(row)#dynamic row length
 
-                      if "\\" in "".join(row) and boolOutputInteresting == True:
-                          boolSuspiciousLineFound = True #Trigger logging suspicious line
-                      outputRow = ""
-                      boolSkipColumn = False
-                      lastColumnEscaped = False
-                      intColumnCount = 0
-                      intWriteCount = 0
-                      skippedColumns = 0
-                      boolDateCoverted = False
-                      boolExcludeRow = False #IIS headers are dropped
-                      boolRequestEnding = False # this was added to track the request column. Set to true once "HTTP/" is encountered. Example: HTTP/1.1"
+                        if "\\" in "".join(row) and boolOutputInteresting == True:
+                            boolSuspiciousLineFound = True #Trigger logging suspicious line
+                        outputRow = ""
+                        boolSkipColumn = False
+                        lastColumnEscaped = False
+                        intColumnCount = 0
+                        intWriteCount = 0
+                        skippedColumns = 0
+                        boolDateCoverted = False
+                        boolExcludeRow = False #IIS headers are dropped
+                        boolRequestEnding = False # this was added to track the request column. Set to true once "HTTP/" is encountered. Example: HTTP/1.1"
                     
-                      for column in row:
-                          intColumnCount += 1
-                          boolQuoteRemoved = False
-                          boolEscapeChar = False
+                        for column in row:
+                            intColumnCount += 1
+                            boolQuoteRemoved = False
+                            boolEscapeChar = False
 
-                          #remove confidential/sensitive data match
-                          saniColumn = re.sub(sani_pattern, sani_replacement, column)
+                            #remove confidential/sensitive data match
+                            saniColumn = re.sub(sani_pattern, sani_replacement, column)
                           
-                          if boolphpids == True and boolSuspiciousLineFound != True:
-                              boolIDSdetection = phpIDS(saniColumn, file_handle_ids)
-                              boolSuspiciousLineFound  = boolIDSdetection
+                            if boolphpids == True and boolSuspiciousLineFound != True:
+                                boolIDSdetection = phpIDS(saniColumn, file_handle_ids)
+                                boolSuspiciousLineFound  = boolIDSdetection
                           
  
-                          if boolIIS == True and intColumnCount == 1 and "#Fields:" in saniColumn:
-                              if boolHead == False:
-                                  saniColumn = ""
-                                  boolSkipColumn = True
-                                  if columnCount ==0: #if dynamic header identification
-                                      columnCount = len(row) -2 #dynamic row length
-                              else:
-                                  boolExcludeRow = True
-                                  break #skip header row
-                          if boolIIS == True and intColumnCount == 1 and ("#Software:" in saniColumn or "#Version:" in saniColumn or "#Date:" in saniColumn):
-                              boolExcludeRow = True
-                              break #drop IIS header rows
+                            if boolIIS == True and intColumnCount == 1 and "#Fields:" in saniColumn:
+                                if boolHead == False:
+                                    saniColumn = ""
+                                    boolSkipColumn = True
+                                    if columnCount ==0: #if dynamic header identification
+                                        columnCount = len(row) -2 #dynamic row length
+                                else:
+                                    boolExcludeRow = True
+                                    break #skip header row
+                            if boolIIS == True and intColumnCount == 1 and ("#Software:" in saniColumn or "#Version:" in saniColumn or "#Date:" in saniColumn):
+                                boolExcludeRow = True
+                                break #drop IIS header rows
 
                             
-                          if boolDeobfuscate == True: #perform decoding
-                              saniColumn = deobfuscateEncoding(saniColumn)
-                              saniColumn = str.replace(saniColumn, quotecharacter,"").replace("\n", "").replace("\rz", "") #remove format characters
-                          if boolphpids == True and boolIDSdetection != True:
-                              boolIDSdetection = customIDS(saniColumn.lower(),file_handle_ids)
-                              boolSuspiciousLineFound = boolIDSdetection
-                          if  'HTTP/' in saniColumn:
-                              boolRequestEnding = True
+                            if boolDeobfuscate == True: #perform decoding
+                                saniColumn = deobfuscateEncoding(saniColumn)
+                                saniColumn = str.replace(saniColumn, quotecharacter,"").replace("\n", "").replace("\rz", "") #remove format characters
+                            if boolphpids == True and boolIDSdetection != True:
+                                boolIDSdetection = customIDS(saniColumn.lower(),file_handle_ids)
+                                boolSuspiciousLineFound = boolIDSdetection
+                            if  'HTTP/' in saniColumn:
+                                boolRequestEnding = True
                         
-                          if '\"' in saniColumn:
-                              saniColumn = str.replace(saniColumn, quotecharacter,"")  # remove quote chars
-                              boolQuoteRemoved = True
-                          if boolExpectDefaultFormat == True and intColumnCount == 6 and row[6].isnumeric() == True and  row[7].isnumeric() == True: #if this is the request column and next two columns are numeric then 
-                              boolRequestEnding = True        #Things line up formatting wise that we don't need to check for escape characters
-                          elif boolExpectDefaultFormat == True and intColumnCount == 3 and "[" == row[4][:1]: #if the column after next is the datetime field then we need to merge the next field with this one
-                              boolQuoteRemoved = True
-                              boolEscapeChar = True
-                          elif '\\' in saniColumn:
-                              if (boolDateCoverted == True): # if we have made it past the user name and date field (only need escape character checks for fields with user provided input). Example: domainname\x5Cryan.boyle  
-                                  if right(saniColumn,1) == "\\" and boolDeobfuscate == False:
-                                      boolQuoteRemoved = True
-                                  saniColumn = str.replace(saniColumn, "\\","")  #remove escape character
-                                  boolEscapeChar = True
-                          elif boolExpectDefaultFormat == True and intColumnCount == 6 and ('GET' in saniColumn or 'POST' in saniColumn or 'PUT' in saniColumn  or 'HEAD' in saniColumn  or 'PUT' in saniColumn  or 'DELETE' in saniColumn) and boolRequestEnding == False:
-                              boolEscapeChar = True #specific way to identify the request column and combine
-                          elif boolExpectDefaultFormat == True and intColumnCount > 6 and boolRequestEnding == False:
-                              boolEscapeChar = True #specific way to identify the request column and combine
-                          elif boolExpectDefaultFormat == True and intColumnCount == columnCount and len(row) - intColumnCount - skippedColumns != columnCount - intColumnCount:
-                              boolEscapeChar = True #This will cause the script to add up all final columns into the last one
-                          if boolDateCoverted == False and saniColumn[0:1] == "[":# format date time
-                              boolDateCoverted = True
-                              logDateTime = time.strptime( saniColumn[1:], strdateFormat)
-                              saniColumn = time.strftime(outputDateFormat, logDateTime)
+                            if '\"' in saniColumn:
+                                saniColumn = str.replace(saniColumn, quotecharacter,"")  # remove quote chars
+                                boolQuoteRemoved = True
+                            if boolExpectDefaultFormat == True and intColumnCount == 6 and len(row) > 7 and row[6].isnumeric() == True and  row[7].isnumeric() == True: #if this is the request column and next two columns are numeric then 
+                                boolRequestEnding = True        #Things line up formatting wise that we don't need to check for escape characters
+                            elif boolExpectDefaultFormat == True and intColumnCount == 3 and len(row) > 4 and "[" == row[4][:1]: #if the column after next is the datetime field then we need to merge the next field with this one
+                                boolQuoteRemoved = True
+                                boolEscapeChar = True
+                            elif '\\' in saniColumn:
+                                if (boolDateCoverted == True): # if we have made it past the user name and date field (only need escape character checks for fields with user provided input). Example: domainname\x5Cryan.boyle  
+                                    if right(saniColumn,1) == "\\" and boolDeobfuscate == False:
+                                        boolQuoteRemoved = True
+                                    saniColumn = str.replace(saniColumn, "\\","")  #remove escape character
+                                    boolEscapeChar = True
+                            elif boolExpectDefaultFormat == True and intColumnCount == 6 and ('GET' in saniColumn or 'POST' in saniColumn or 'PUT' in saniColumn  or 'HEAD' in saniColumn  or 'PUT' in saniColumn  or 'DELETE' in saniColumn) and boolRequestEnding == False:
+                                boolEscapeChar = True #specific way to identify the request column and combine
+                            elif boolExpectDefaultFormat == True and intColumnCount > 6 and boolRequestEnding == False:
+                                boolEscapeChar = True #specific way to identify the request column and combine
+                            elif boolExpectDefaultFormat == True and intColumnCount == columnCount and len(row) - intColumnCount - skippedColumns != columnCount - intColumnCount:
+                                boolEscapeChar = True #This will cause the script to add up all final columns into the last one
+                            if boolDateCoverted == False and saniColumn[0:1] == "[" and strdateFormat != "":# format date time
+                                try:
+                                    logDateTime = time.strptime( saniColumn[1:], strdateFormat)
+                                    saniColumn = time.strftime(outputDateFormat, logDateTime)
+                                    boolDateCoverted = True
+                                except ValueError:
+                                    pass #not a date (e.g. user-supplied value beginning with "["); leave the column as-is and keep looking
 
 
-                          if boolEscapeChar == True and len(row) > columnCount and boolSkipColumn == False and boolQuoteRemoved == True:  #escaped character and column mismatch
+                            if boolEscapeChar == True and len(row) > columnCount and boolSkipColumn == False and boolQuoteRemoved == True:  #escaped character and column mismatch
                         
-                              if len(row) - intColumnCount != 0:
-                                  outputRow = outputRow + ',"' + saniColumn #add new column
-                              else:
-                                  outputRow = outputRow + " " + saniColumn #continue column and add separator char back
-                              intWriteCount += 1
-                              if len(row) - intColumnCount - skippedColumns != columnCount - intColumnCount: #more columns than what is expected so combine next column
-                                  boolSkipColumn = True
-                          elif boolSkipColumn == True and (len(row) - intColumnCount - skippedColumns != columnCount - intColumnCount): #still more columns than what is expected so combine next column
-                              skippedColumns +=1
-                              if boolHead == False and boolIIS == True and intColumnCount == 1: #IIS header row manipulation
-                                  outputRow = "\"" #excluding #Fields: and replacing with a qoute to start our next field
-                                  continue
-                              if intCheckFirstUserInput == 0:
-                                  intCheckFirstUserInput = CheckRemainingColumns(row, intColumnCount, True) # row, currentColumn, boolCheckNumeric
-                              if  intCheckFirstUserInput >= intColumnCount:#check for special chars followed by number (In apache logs this is the first non system/user provided column that is followed by a status code)
-                                  outputRow = outputRow + " " + saniColumn #continue column and add separator char back
-                              elif boolQuoteRemoved == True and CheckRemainingColumns(row, intColumnCount, False) <= intColumnCount and not (intColumnCount - skippedColumns == columnCount and len(row) - intColumnCount != 0):#check for special chars ensuring we don't close the column if there is still items to add 
-                                  outputRow = outputRow + " " + saniColumn + '"' #Finish and close column
-                                  boolSkipColumn = False
-                                  intWriteCount += 1
-                              elif boolHead == False and boolIIS == True and intColumnCount == 2: #IIS header row manipulation continuation
-                                  outputRow = outputRow + saniColumn #this is actually our first output value entry as we skipped #Fields:
-                                  boolHead = True
-                              else:
-                                  outputRow = outputRow + " " + saniColumn #continue column and add separator char back
-                          elif boolSkipColumn == True and len(row) - intColumnCount - skippedColumns == columnCount - intColumnCount: #New columns are just right
-                              skippedColumns +=1
-                              outputRow = appendQuote(outputRow) + ',"' + saniColumn + '"' #Close column and add new column
-                              boolSkipColumn = False
-                              intWriteCount += 1
+                                if len(row) - intColumnCount != 0:
+                                    outputRow = outputRow + ',"' + saniColumn #add new column
+                                else:
+                                    outputRow = outputRow + " " + saniColumn #continue column and add separator char back
+                                intWriteCount += 1
+                                if len(row) - intColumnCount - skippedColumns != columnCount - intColumnCount: #more columns than what is expected so combine next column
+                                    boolSkipColumn = True
+                            elif boolSkipColumn == True and (len(row) - intColumnCount - skippedColumns != columnCount - intColumnCount): #still more columns than what is expected so combine next column
+                                skippedColumns +=1
+                                if boolHead == False and boolIIS == True and intColumnCount == 1: #IIS header row manipulation
+                                    outputRow = "\"" #excluding #Fields: and replacing with a qoute to start our next field
+                                    continue
+                                if intCheckFirstUserInput == 0:
+                                    intCheckFirstUserInput = CheckRemainingColumns(row, intColumnCount, True) # row, currentColumn, boolCheckNumeric
+                                if  intCheckFirstUserInput >= intColumnCount:#check for special chars followed by number (In apache logs this is the first non system/user provided column that is followed by a status code)
+                                    outputRow = outputRow + " " + saniColumn #continue column and add separator char back
+                                elif boolQuoteRemoved == True and CheckRemainingColumns(row, intColumnCount, False) <= intColumnCount and not (intColumnCount - skippedColumns == columnCount and len(row) - intColumnCount != 0):#check for special chars ensuring we don't close the column if there is still items to add 
+                                    outputRow = outputRow + " " + saniColumn + '"' #Finish and close column
+                                    boolSkipColumn = False
+                                    intWriteCount += 1
+                                elif boolHead == False and boolIIS == True and intColumnCount == 2: #IIS header row manipulation continuation
+                                    outputRow = outputRow + saniColumn #this is actually our first output value entry as we skipped #Fields:
+                                    boolHead = True
+                                else:
+                                    outputRow = outputRow + " " + saniColumn #continue column and add separator char back
+                            elif boolSkipColumn == True and len(row) - intColumnCount - skippedColumns == columnCount - intColumnCount: #New columns are just right
+                                skippedColumns +=1
+                                outputRow = appendQuote(outputRow) + ',"' + saniColumn + '"' #Close column and add new column
+                                boolSkipColumn = False
+                                intWriteCount += 1
 
 
 
-                          elif outputRow == "": # first column in new row
-                              outputRow = '"' + saniColumn + '"'
-                              intWriteCount += 1
+                            elif outputRow == "": # first column in new row
+                                outputRow = '"' + saniColumn + '"'
+                                intWriteCount += 1
                     
-                          else: # add new column
-                              if boolEscapeChar == True:
-                                  lastColumnEscaped = True
-                                  outputRow = appendQuote(outputRow) + ',"' + saniColumn #start new column
-                                  boolSkipColumn = True 
-                              elif intColumnCount - skippedColumns >= columnCount and len(row) == intColumnCount and columnCount != len(row): #we've got too many columns. Mash last one together
-                                  outputRow = appendQuote(outputRow) + ',"' + saniColumn + '"' #Close column and add final column
-                              elif intWriteCount + 1 == columnCount and len(row) > intColumnCount:
-                                  outputRow = appendQuote(outputRow) + ',"' + saniColumn #start new column
-                              else:
-                                  outputRow = outputRow + ',"' + saniColumn + '"'#start and close new column
-                                  intWriteCount += 1
+                            else: # add new column
+                                if boolEscapeChar == True:
+                                    lastColumnEscaped = True
+                                    outputRow = appendQuote(outputRow) + ',"' + saniColumn #start new column
+                                    boolSkipColumn = True 
+                                elif intColumnCount - skippedColumns >= columnCount and len(row) == intColumnCount and columnCount != len(row): #we've got too many columns. Mash last one together
+                                    outputRow = appendQuote(outputRow) + ',"' + saniColumn + '"' #Close column and add final column
+                                elif intWriteCount + 1 == columnCount and len(row) > intColumnCount:
+                                    outputRow = appendQuote(outputRow) + ',"' + saniColumn #start new column
+                                else:
+                                    outputRow = outputRow + ',"' + saniColumn + '"'#start and close new column
+                                    intWriteCount += 1
 
-                      if len(row) < columnCount:
-                          for x in range(0,columnCount - len(row)):
-                              outputRow = appendQuote(outputRow) + ',\"ParseError\"'
-                      if right(outputRow, 1) != '\"':
-                          #outputRow = outputRow + '\"'
-                          if boolOutputUnformatted == True:
-                              with io.open(str_output_path + ".Unformatted", "a", encoding=outputEncoding) as fU:#Unformatted output that eluded a final quote
-                                  fU.write(outputRow + "\n")
-                      outputRow = appendQuote(outputRow) 
+                        if len(row) < columnCount:
+                            for x in range(0,columnCount - len(row)):
+                                outputRow = appendQuote(outputRow) + ',\"ParseError\"'
+                        if right(outputRow, 1) != '\"':
+                            #outputRow = outputRow + '\"'
+                            if boolOutputUnformatted == True:
+                                with io.open(str_output_path + ".Unformatted", "a", encoding=outputEncoding) as fU:#Unformatted output that eluded a final quote
+                                    fU.write(outputRow + "\n")
+                        outputRow = appendQuote(outputRow) 
 
-                      if boolExcludeRow == False:
-                          f.write(outputRow + "\n")
-                          if boolSuspiciousLineFound == True:
-                              boolSuspiciousLineFound = False
-                              boolIDSdetection = False
-                              fi.write(outputRow + "\n")
+                        if boolExcludeRow == False:
+                            f.write(outputRow + "\n")
+                            if boolSuspiciousLineFound == True:
+                                boolSuspiciousLineFound = False
+                                boolIDSdetection = False
+                                fi.write(outputRow + "\n")
+                  except UnicodeError:
+                      raise #handled by the encoding fallback below
+                  except Exception as e: #malformed/truncated line: record it and keep going instead of aborting the file
+                      int_parse_errors += 1
+                      boolSuspiciousLineFound = False
+                      boolIDSdetection = False
+                      str_raw_line = " ".join(r_row)
+                      logger.warning("Parse error in %s at row %d: %s: %r", strInputFpath, int_line_count + 1, type(e).__name__, str_raw_line)
+                      with io.open(str_output_path + ".errors", "a", encoding=outputEncoding) as fE: #keep the raw line so no data is silently lost
+                          fE.write(str_raw_line + "\n")
                   int_line_count +=1
             except UnicodeDecodeError:
               logger.error("Error: File not encoded in UTF-8: %s", strInputFpath, exc_info=True)
@@ -548,6 +567,8 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
         return fileProcess(strInputFpath, strFileName, strOutPath, str_header_row = "", int_resume_line=int_line_count, overide_encoding=fallback_encoding)
               
 
+    if int_parse_errors > 0:
+        print(f"{bcolors.WARNING}Warning: {int_parse_errors} malformed row(s) in {strInputFpath} could not be parsed. Raw lines were written to {str_output_path}.errors (details in oalp.log){bcolors.ENDC}")
     if os.path.isfile(strInputFilePath +".tmp"):
         os.remove(strInputFilePath +".tmp")     
     if boolphpids == True and boolOutputIDS == True:
@@ -643,16 +664,20 @@ if os.path.isdir(strInputPath):
       for file in os.listdir(strInputPath):
           if os.path.isdir(os.path.join(strInputPath, file)):
               for subfile in os.listdir(os.path.join(strInputPath, file)):
-                  print(os.path.join(os.path.join(strInputPath, file), subfile))
+                  subfile_path = os.path.join(strInputPath, file, subfile)
+                  if os.path.isdir(subfile_path) or (FileTypes and not checkForFileTypeMatch(subfile, FileTypes)):
+                      continue #skip nested directories and files that do not match the -t/--file-type filter
+                  print(subfile_path)
                   if not bool_header_logged or force_header_validation:
-                      
-                      header_row = autodetect_format(strInputFilePath, header_row)
+                      header_row = autodetect_format(subfile_path, header_row) #detect format from the file being processed
 
                   strOutputPath, tmp_header = header_check(previous_header, header_row, strOutputPath) # a different/new header means we need a new file for CSV output (once we support JSON output this will not matter for that)
-                  fileProcess(os.path.join(os.path.join(strInputPath, file), subfile), subfile, strOutputPath,str_header_row=tmp_header, original_output_path=original_out_path)
+                  fileProcess(subfile_path, subfile, strOutputPath,str_header_row=tmp_header, original_output_path=original_out_path)
                   bool_header_logged = True
                   previous_header = header_row
           else:
+              if FileTypes and not checkForFileTypeMatch(file, FileTypes):
+                  continue #skip files that do not match the -t/--file-type filter
               if not bool_header_logged or force_header_validation:
                 header_row = autodetect_format(os.path.join(strInputPath, file), header_row)
               strOutputPath, tmp_header = header_check(previous_header, header_row, strOutputPath) # a different/new header means we need a new file for CSV output
