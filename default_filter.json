@@ -2,6 +2,166 @@
   "filters":{
     "filter":[
       {
+        "id":"82",
+        "rule":"^/(?::|%3a)[^/]{0,24}?(?:,|%2c)1(?:\\)|%29)",
+        "description":"NemesIIS (CVE-2026-142748): request path starting /:\u201d,1) (the quote may be logged as ? or encoded)",
+        "tags":{
+          "tag":[
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce"
+          ]
+        },
+        "impact":"8"
+      },
+      {
+        "id":"83",
+        "rule":"winsxs|aspnet_webadmin",
+        "description":"NemesIIS (CVE-2026-142748): URL reaches into WinSxS (aspnet_webadmin default.aspx carrier)",
+        "tags":{
+          "tag":[
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce"
+          ]
+        },
+        "impact":"8"
+      },
+      {
+        "id":"84",
+        "rule":"shared(?:[+_\\s]|%20)+sub(?:[+_\\s]|%20)+new|(?:#|%23)(?:const|if)(?:[+_\\s]|%20)+\\w+(?:[+_\\s]|%20)*(?:=|%3d)|(?:#|%23)end(?:[+_\\s]|%20)?if|sub(?:[+_\\s]|%20)+\\w+(?:\\(|%28)(?:__|%5f%5f)ctrl|httpcontext(?:\\.|%2e)current(?:\\.|%2e)",
+        "description":"NemesIIS (CVE-2026-142748): VB.NET code in the request (Shared Sub New, #Const, #If, Sub R(__ctrl), HttpContext.Current)",
+        "tags":{
+          "tag":[
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce",
+            "injection"
+          ]
+        },
+        "impact":"8"
+      },
+      {
+        "id":"85",
+        "rule":"(?:/|%2f)(?:\\(|%28)x(?:\\(|%28)[^)/]{0,64}(?:\\)|%29){2}",
+        "description":"NemesIIS (CVE-2026-142748): ASP.NET cookieless X() token such as /(X(A))/ (aspnet_filter desynchronization)",
+        "tags":{
+          "tag":[
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce"
+          ]
+        },
+        "impact":"7"
+      },
+      {
+        "id":"86",
+        "rule":"(?:(?:/|\\\\|%2f|%5c)(?:\\.|%2e){3,}){2,}(?:/|\\\\|%2f|%5c)",
+        "description":"NemesIIS (CVE-2026-142748): repeated multi-dot path segments (/.../.../) padding the path past 259 characters",
+        "tags":{
+          "tag":[
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce",
+            "dt"
+          ]
+        },
+        "impact":"7"
+      },
+      {
+        "id":"87",
+        "rule":"(?:%e2%80%9[cd]|%ef%bc%82|%u201[cd]|%uff02|[\u201c\u201d\uff02]).*(?:%e2%80%a[89]|%u202[89]|[\u2028\u2029])",
+        "description":"NemesIIS (CVE-2026-142748): Unicode quote followed by a Unicode line separator (CERT-FR pattern)",
+        "tags":{
+          "tag":[
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce",
+            "injection"
+          ]
+        },
+        "impact":"7"
+      },
+      {
+        "id":"88",
+        "rule":"nemesiis-rce|echo(?:[+_\\s]|%20)+(?:rce:|hg[0-9a-f]{8}\\b)",
+        "description":"NemesIIS (CVE-2026-142748): proof-of-execution marker seen in exploitation (echo RCE:, echo HG<8 hex>, NEMESIIS-RCE)",
+        "tags":{
+          "tag":[
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce",
+            "cmdi"
+          ]
+        },
+        "impact":"8"
+      },
+      {
+        "id":"89",
+        "rule":"(?:^|/)(?:_vti_[0-9a-f]{6}\\.as[hp]x|w[0-9a-f]{8}\\.aspx|default_jsbg\\.ashx|sh\\.aspx|o_[0-9a-z]{6}\\.txt)$|\\.q7x$",
+        "description":"NemesIIS (CVE-2026-142748): web shell or command-output file named as in reported compromises (_vti_<6 hex>.aspx, w<8 hex>.aspx, default_jsbg.ashx, sh.aspx, o_<6>.txt, .q7x)",
+        "tags":{
+          "tag":[
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce",
+            "webshell"
+          ]
+        },
+        "impact":"6"
+      },
+      {
+        "id":"90",
+        "rule":"(?:^|/|\\\\|%2f|%5c)web~1(?:\\.|%2e)con",
+        "description":"IIS2Bleed (CVE-2026-145705): web.config requested by its 8.3 short name WEB~1.CON",
+        "tags":{
+          "tag":[
+            "iis2bleed",
+            "CVE-2026-145705",
+            "disclosure"
+          ]
+        },
+        "impact":"7"
+      },
+      {
+        "id":"91",
+        "rule":"(?:/|\\\\|%2f|%5c)[^/\\\\.]{1,6}~[1-9](?:\\.[^/\\\\]{0,3})?(?:$|/|\\\\|\\*|\\?)",
+        "description":"IIS 8.3 short-name (tilde) request: short-name enumeration, or IIS2Bleed caching web.config",
+        "tags":{
+          "tag":[
+            "iis",
+            "shortname",
+            "recon"
+          ]
+        },
+        "impact":"4"
+      },
+      {
+        "id":"92",
+        "rule":"\\.\\.(?:\\?|%3f)",
+        "description":"NemesIIS (CVE-2026-142748): '..?' in the path (aspnet_filter desynchronization)",
+        "tags":{
+          "tag":[
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce"
+          ]
+        },
+        "impact":"4"
+      },
+      {
+        "id":"93",
+        "rule":"^/\\S{259,}",
+        "description":"URI stem longer than 259 characters (NemesIIS pads paths past ASP.NET's path check)",
+        "tags":{
+          "tag":[
+            "nemesiis",
+            "length"
+          ]
+        },
+        "impact":"3"
+      },
+      {
         "id":"1",
         "rule":"(?:\"[^\"]*[^-]?>)|(?:[^\\w\\s]\\s*\\\/>)|(?:>\")",
         "description":"Finds html breaking injections including whitespace attacks",
@@ -435,7 +595,7 @@
       },
       {
         "id":"37",
-        "rule":"(?:\\<base\\s+)|(?:<!(?:element|entity|\\[CDATA))",
+        "rule":"(?:\\<base\\s+)|(?:<!(?:element|entity|\\[cdata))",
         "description":"Detects base href injections and XML entity injections",
         "tags":{
           "tag":[
@@ -580,7 +740,7 @@
       },
       {
         "id":"48",
-        "rule":"(?:@.+=\\s*\\(\\s*select)|(?:\\d+\\s*or\\s*\\d+\\s*[\\-+])|(?:\\\/\\w+;?\\s+(?:having|and|or|select)\\W)|(?:\\d\\s+group\\s+by.+\\()|(?:(?:;|#|--)\\s*(?:drop|alter))|(?:(?:;|#|--)\\s*(?:update|insert)\\s*\\w{2,})|(?:[^\\w]SET\\s*@\\w+)|(?:(?:n?and|x?or|not |\\|\\||\\&\\&)[\\s(]+\\w+[\\s)]*[!=+]+[\\s\\d]*[\"=()])",
+        "rule":"(?:@.+=\\s*\\(\\s*select)|(?:\\d+\\s*or\\s*\\d+\\s*[\\-+])|(?:\\\/\\w+;?\\s+(?:having|and|or|select)\\W)|(?:\\d\\s+group\\s+by.+\\()|(?:(?:;|#|--)\\s*(?:drop|alter))|(?:(?:;|#|--)\\s*(?:update|insert)\\s*\\w{2,})|(?:[^\\w]set\\s*@\\w+)|(?:(?:n?and|x?or|not |\\|\\||\\&\\&)[\\s(]+\\w+[\\s)]*[!=+]+[\\s\\d]*[\"=()])",
         "description":"Detects chained SQL injection attempts 1\/2",
         "tags":{
           "tag":[
@@ -860,7 +1020,7 @@
       },
       {
         "id":"73",
-        "rule":"(?:(\\%SYSTEMROOT\\%))",
+        "rule":"(?:(\\%systemroot\\%))",
         "description":"An attacker is trying to locate a file to read or write.",
         "tags":{
           "tag":[
@@ -925,7 +1085,7 @@
       },
       {
         "id": "80",
-        "rule": "<!\\[CDATA\\[|DOCTYPE\\s+",
+        "rule": "<!\\[cdata\\[|doctype\\s+",
         "description": "Detecting XML-related patterns",
         "tags": {
             "tag": ["xxe", "id"]
