@@ -46,7 +46,7 @@ def urldecode(url):
     if url.find(" ") == -1:
         url = url.replace("+", " ")
         
-    p = re.compile("%(?=[0-9A-F]{2})")
+    p = re.compile("%(?=[0-9A-Fa-f]{2})") #upper or lower case hex: %2F and %2f are both "/"
     
     plist = p.split(url)
     if len(plist) > 1:
@@ -59,33 +59,29 @@ def urldecode(url):
     return url
 
 
-def replaceUnicodeChar(strUurl):
-    boolFirstLine = True
-    strReturnWithChars = ""
-    if '%u' in strUurl:
-        urllist = strUurl.split('%u')
-        for s in urllist:
-            sTmpUnicode = s[:4]
-            if all(c in string.hexdigits for c in sTmpUnicode):
-               seq = ('\\u', sTmpUnicode )
-               strFunicode = ''.join(seq) 
-               if len(s) > 4: #include everything else in string
-                 seq = (strReturnWithChars,strFunicode.encode().decode('unicode_escape'), s[len(s)-4:]) 
-               else: #string was only the unicode char
-                 seq = (strReturnWithChars,strFunicode.encode().decode('unicode_escape'))   
-               strReturnWithChars = ''.join(seq) 
-            else: #was not hex ... could be the first line or perhaps not a properly formated URL?
-              if boolFirstLine == True:
-                seq = (strReturnWithChars, s )
-                boolFirstLine = False
-              else:
-                seq = (strReturnWithChars, '%u', s )
+#%uXXXX is the non-standard Unicode escape IIS accepts. A UTF-16 surrogate pair (%uD83D%uDE00) is one character
+unicodeEscapePair = re.compile("%u(d[89ab][0-9a-f]{2})%u(d[c-f][0-9a-f]{2})", re.IGNORECASE)
+unicodeEscape = re.compile("%u([0-9a-f]{4})", re.IGNORECASE)
 
-              strReturnWithChars = ''.join(seq )
-            
-    else:
-      strReturnWithChars = strUurl
-    return strReturnWithChars
+def replaceUnicodeChar(strUurl):
+    """
+    replace %uXXXX with the character it encodes, keeping all other text. A %u not followed by four hex digits
+    stays as it is, and so does a lone surrogate (%uD800-%uDFFF), which cannot be written to a UTF-8 file
+    """
+    if '%u' not in strUurl and '%U' not in strUurl:
+      return strUurl
+
+    def pairToChar(m):
+      intHigh, intLow = int(m.group(1), 16), int(m.group(2), 16)
+      return chr(0x10000 + ((intHigh - 0xD800) << 10) + (intLow - 0xDC00))
+
+    def escapeToChar(m):
+      intCode = int(m.group(1), 16)
+      if 0xD800 <= intCode <= 0xDFFF:
+        return m.group(0)
+      return chr(intCode)
+
+    return unicodeEscape.sub(escapeToChar, unicodeEscapePair.sub(pairToChar, strUurl))
     
 
 def HexDecode(strhURL, strHexIdentifier):
