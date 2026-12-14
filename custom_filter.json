@@ -3,8 +3,8 @@
     "filter": [
       {
         "id": "5086",
-        "rule": "shared[\\s+_]+sub[\\s+_]+new|#(?:const|if)[\\s+_]+\\w+[\\s+_]*=|#end[\\s+_]?if\\b|\\bsub[\\s+_]+\\w+\\(__ctrl\\)|httpcontext\\.current\\.",
-        "description": "NemesIIS (CVE-2026-142748): VB.NET code in the decoded request (Shared Sub New, #Const, #If, Sub R(__ctrl), HttpContext.Current)",
+        "rule": "shared[\\s+_]+sub[\\s+_]+new|#(?:const|if)[\\s+_]+\\w+[\\s+_]*=|#end[\\s+_]?if\\b|\\bsub[\\s+_]+\\w+\\(__ctrl\\)|httpcontext\\.current\\.|createobject\\(|wscript\\.shell",
+        "description": "NemesIIS (CVE-2026-142748): VB.NET code in the decoded request (Shared Sub New, #Const, #If, Sub R(__ctrl), HttpContext.Current, CreateObject, WScript.Shell)",
         "tags": {
           "tag": [
             "nemesiis",
@@ -31,8 +31,8 @@
       },
       {
         "id": "5088",
-        "rule": "^/:[^/]{0,12},1\\)",
-        "description": "NemesIIS (CVE-2026-142748): decoded request path starting /:\u201d,1)",
+        "rule": ":(?:[^/]{0,24}?(?:[\\u201c\\u201d\\uff02'?]|\\xe2\\x80[\\x9c\\x9d]|\\xef\\xbc\\x82))?,(?:&[oh])?1\\)",
+        "description": "NemesIIS (CVE-2026-142748): the :\u201d,1) prefix after any path segment in the decoded request",
         "tags": {
           "tag": [
             "nemesiis",
@@ -110,6 +110,19 @@
         "impact": "7"
       },
       {
+        "id": "5094",
+        "rule": "nemesiis",
+        "description": "NemesIIS (CVE-2026-142748): tool or payload marker in the decoded request",
+        "tags": {
+          "tag": [
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce"
+          ]
+        },
+        "impact": "7"
+      },
+      {
         "id": "5079",
         "rule": "(?:script>[^<]*alert\\()",
         "description": "Detects HTML injection test",
@@ -145,7 +158,7 @@
       {
         "id": "5082",
 
-        "rule": "(?:(\\s+(and|or)\\s+|;|=|]-|\\+)(|not\\s+)(\\(|exp|json_keys|extractvalue|updatexml|row|select|\\d+=\\d+\\W))",
+        "rule": "(?:(\\s+(and|or)\\s+|;|=|]-|\\+)(|not\\s+)(\\(|exp\\s*\\(|json_keys\\s*\\(|extractvalue\\s*\\(|updatexml\\s*\\(|row\\s*\\(|select\\b|\\d+=\\d+\\W))",
         "description": "Detects logic manipulation",
         "tags": {
           "tag": [

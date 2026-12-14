@@ -3,8 +3,8 @@
     "filter":[
       {
         "id":"82",
-        "rule":"^/(?::|%3a)[^/]{0,24}?(?:,|%2c)1(?:\\)|%29)",
-        "description":"NemesIIS (CVE-2026-142748): request path starting /:\u201d,1) (the quote may be logged as ? or encoded)",
+        "rule":"(?::|%3a)[^/]{0,24}?(?:[\\u201c\\u201d\\uff02\\\"'?]|%e2%80%9[cd]|%ef%bc%82|%22|%27|%3f)(?:,|%2c)(?:&[oh])?1(?:\\)|%29)",
+        "description":"NemesIIS (CVE-2026-142748): the :\u201d,1) prefix after any path segment (/:\u201d,1), /owa/:\u201d,1), /:AAA\u201d,1), /x:\uff02,&H1); the quote may be logged as ? or encoded)",
         "tags":{
           "tag":[
             "nemesiis",
@@ -29,8 +29,8 @@
       },
       {
         "id":"84",
-        "rule":"shared(?:[+_\\s]|%20)+sub(?:[+_\\s]|%20)+new|(?:#|%23)(?:const|if)(?:[+_\\s]|%20)+\\w+(?:[+_\\s]|%20)*(?:=|%3d)|(?:#|%23)end(?:[+_\\s]|%20)?if|sub(?:[+_\\s]|%20)+\\w+(?:\\(|%28)(?:__|%5f%5f)ctrl|httpcontext(?:\\.|%2e)current(?:\\.|%2e)",
-        "description":"NemesIIS (CVE-2026-142748): VB.NET code in the request (Shared Sub New, #Const, #If, Sub R(__ctrl), HttpContext.Current)",
+        "rule":"shared(?:[+_\\s]|%20)+sub(?:[+_\\s]|%20)+new|(?:#|%23)(?:const|if)(?:[+_\\s]|%20)+\\w+(?:[+_\\s]|%20)*(?:=|%3d)|(?:#|%23)end(?:[+_\\s]|%20)?if|sub(?:[+_\\s]|%20)+\\w+(?:\\(|%28)(?:__|%5f%5f)ctrl|httpcontext(?:\\.|%2e)current(?:\\.|%2e)|createobject(?:\\(|%28)|wscript(?:\\.|%2e)shell",
+        "description":"NemesIIS (CVE-2026-142748): VB.NET code in the request (Shared Sub New, #Const, #If, Sub R(__ctrl), HttpContext.Current, CreateObject, WScript.Shell)",
         "tags":{
           "tag":[
             "nemesiis",
@@ -43,8 +43,8 @@
       },
       {
         "id":"85",
-        "rule":"(?:/|%2f)(?:\\(|%28)x(?:\\(|%28)[^)/]{0,64}(?:\\)|%29){2}",
-        "description":"NemesIIS (CVE-2026-142748): ASP.NET cookieless X() token such as /(X(A))/ (aspnet_filter desynchronization)",
+        "rule":"(?:/|%2f)(?:\\(|%28)(?:x(?:\\(|%28)[^)/]{0,64}|[saf](?:\\(|%28)[^)/]{1,8})(?:\\)|%29){2}",
+        "description":"NemesIIS (CVE-2026-142748): ASP.NET cookieless token in the path, X() such as /(X(A))/, or S(), A(), F() with a value far shorter than a real one (24 characters)",
         "tags":{
           "tag":[
             "nemesiis",
@@ -160,6 +160,48 @@
           ]
         },
         "impact":"3"
+      },
+      {
+        "id":"94",
+        "rule":"nemesiis|\\b(?:masshier|rdwebcount|appinspect|owascan)/\\d",
+        "description":"NemesIIS (CVE-2026-142748): exploit or recon tool user agent, or payload marker (nemesiis-go, nemesiis-cve-2026-142748-c, X-NemesIIS, NEMESIIS-R; masshier, rdwebcount, appinspect, owascan)",
+        "tags":{
+          "tag":[
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce",
+            "scanner"
+          ]
+        },
+        "impact":"7"
+      },
+      {
+        "id":"95",
+        "rule":"(?:\\\"|%22)[^/]*\\.as[hpm]x$|/nms_(?:probe|scheme)_\\d+\\.aspx$",
+        "description":"NemesIIS (CVE-2026-142748): scanner check request, /a\"b.aspx (a double quote in an .aspx file name, to tell patched servers from unpatched ones) or /nms_probe_<n>.aspx, /nms_scheme_<n>.aspx",
+        "tags":{
+          "tag":[
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce",
+            "recon"
+          ]
+        },
+        "impact":"5"
+      },
+      {
+        "id":"105",
+        "rule":"iis2bleed",
+        "description":"IIS2Bleed (CVE-2026-145705): exploit or audit tool user agent (iis2bleed-poc, iis2bleed-audit)",
+        "tags":{
+          "tag":[
+            "iis2bleed",
+            "CVE-2026-145705",
+            "disclosure",
+            "scanner"
+          ]
+        },
+        "impact":"6"
       },
       {
         "id":"1",
@@ -420,7 +462,7 @@
       },
       {
         "id":"22",
-        "rule":"(?:=\\s*(?:top|this|window|content|self|frames|_content))|(?:[^\\s]\\s*=\\s*script)|(?:\\.\\s*constructor)|(?:default\\s+xml\\s+namespace\\s*=)|(?:\\\/\\s*\\+[^+]+\\s*\\+\\s*\\\/)",
+        "rule":"(?:=\\s*(?:top|this|window|content|self|frames|_content)\\b)|(?:[^\\s]\\s*=\\s*script)|(?:\\.\\s*constructor)|(?:default\\s+xml\\s+namespace\\s*=)|(?:\\/\\s*\\+[^+]+\\s*\\+\\s*\\/)",
         "description":"Detects advanced XSS probings via Script(), RexExp, constructors and XML namespaces",
         "tags":{
           "tag":[
@@ -482,7 +524,7 @@
       },
       {
         "id":"27",
-        "rule":"(?:(?:vbs|vbscript|data):.*[,+])|(?:\\w+\\s*=\\W*(?!https?)\\w+:)|(jar:\\w+:)|(=\\s*\"?\\s*vbs(?:ript)?:)|(language\\s*=\\s?\"?\\s*vbs(?:ript)?)|on\\w+\\s*=\\*\\w+\\-\"?",
+        "rule":"(?:(?:vbs|vbscript|data):.*[,+])|(?:\\w+\\s*=\\W*(?!https?)\\w+:(?://|[a-z]*\\())|(jar:\\w+:)|(=\\s*\\\"?\\s*vbs(?:ript)?:)|(language\\s*=\\s?\\\"?\\s*vbs(?:ript)?)|on\\w+\\s*=\\*\\w+\\-\\\"?",
         "description":"Detects data: URL injections, VBS injections and common URI schemes",
         "tags":{
           "tag":[
@@ -549,7 +591,7 @@
       },
       {
         "id":"32",
-        "rule":"(?:[^\\w\\s=]on(?!g\\&gt;)\\w+[^=_+-]*=[^$]+(?:\\W|\\&gt;)?)",
+        "rule":"(?:[^\\w\\s=]on(?!g\\&gt;)\\w+[^=_+&-]*=[^$]+(?:\\W|\\&gt;)?)",
         "description":"Detects possible event handlers",
         "tags":{
           "tag":[
