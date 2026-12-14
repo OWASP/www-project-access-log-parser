@@ -13,8 +13,11 @@ def get_log_format(strInputFpath, inputEncoding,quote_char):
   bool_iis_marker = False
   bool_json_marker = False
   lines_tried = 0
-  with open(strInputFpath, "rt", encoding=inputEncoding) as f:
+  #detection only needs the structure: an undecodable byte (the file is then read again with the fallback encoding)
+  #or a NUL byte must not stop the run before fileProcess starts
+  with open(strInputFpath, "rt", encoding=inputEncoding, errors="replace") as f:
     for line in f:
+       line = line.replace("\0", "")
        if first_row_read == True or lines_tried >= max_detection_lines:
          break
        #print(line.rstrip())

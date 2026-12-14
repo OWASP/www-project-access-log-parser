@@ -201,6 +201,15 @@ def right(s, amount):
 def checkForFileTypeMatch(file,FileTypes):
      return any(file.endswith(suffix) for suffix in FileTypes)
 
+def strip_nul_bytes(lines, nul_lines):
+    #csv.reader raises "line contains NUL" while reading, outside any row's try/except, which would stop the whole
+    #file. Remove NUL bytes (zero-filled blocks after a crash, or a request that holds one) and count the lines
+    for line in lines:
+        if "\0" in line:
+            nul_lines[0] += 1
+            line = line.replace("\0", "")
+        yield line
+
 def deobfuscateEncoding(line):
     global boolSuspiciousLineFound
     if (line[:1] == "+" and line.replace("+", "").replace("]", "").isnumeric()) == True:
@@ -270,6 +279,7 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
     boolIDSdetection = False
     int_line_count = 0
     int_parse_errors = 0 #rows that could not be parsed and were written to the .errors file
+    nul_lines = [0] #lines whose NUL bytes were removed (strip_nul_bytes)
     
     tmp_input_encoding = inputEncoding
     if overide_encoding != "":
@@ -358,14 +368,15 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
                     fi.write(str_header_row + "\n")
                 boolHead = True # only write header row once
             queuedRows = []
-            reader = csv.reader(csvfile, delimiter=' ', quotechar=csv_quotechar)
+            reader = csv.reader(strip_nul_bytes(csvfile, nul_lines), delimiter=' ', quotechar=csv_quotechar)
             try:
               for r_row in reader: #loop through each row of input
                   if not r_row: #blank line
                       int_line_count +=1
                       continue
-                  if int_line_count < int_resume_line:
-                    next(reader)
+                  if int_line_count < int_resume_line: #already written before the encoding fallback re-read the file
+                    int_line_count +=1
+                    continue
                   try:
                     queuedRows = [r_row]
                     intCheckFirstUserInput = 0
@@ -541,8 +552,8 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
                                 boolSuspiciousLineFound = False
                                 boolIDSdetection = False
                                 fi.write(outputRow + "\n")
-                  except UnicodeError:
-                      raise #handled by the encoding fallback below
+                  #a UnicodeError here comes from processing the row (deobfuscation, output), not from reading the file:
+                  #reading happens in the for statement above, whose decoding errors reach the encoding fallback below
                   except Exception as e: #malformed/truncated line: record it and keep going instead of aborting the file
                       int_parse_errors += 1
                       boolSuspiciousLineFound = False
@@ -569,6 +580,9 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
 
     if int_parse_errors > 0:
         print(f"{bcolors.WARNING}Warning: {int_parse_errors} malformed row(s) in {strInputFpath} could not be parsed. Raw lines were written to {str_output_path}.errors (details in oalp.log){bcolors.ENDC}")
+    if nul_lines[0] > 0:
+        logger.warning("NUL bytes removed from %d line(s) of %s", nul_lines[0], strInputFpath)
+        print(f"{bcolors.WARNING}Warning: NUL bytes were removed from {nul_lines[0]} line(s) of {strInputFpath} (a zero-filled block or a crafted request){bcolors.ENDC}")
     if os.path.isfile(strInputFilePath +".tmp"):
         os.remove(strInputFilePath +".tmp")     
     if boolphpids == True and boolOutputIDS == True:
