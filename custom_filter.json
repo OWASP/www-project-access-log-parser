@@ -2,6 +2,127 @@
   "filters":{
     "filter": [
       {
+        "id": "5086",
+        "rule": "shared[\\s+_]+sub[\\s+_]+new|#(?:const|if)[\\s+_]+\\w+[\\s+_]*=|#end[\\s+_]?if\\b|\\bsub[\\s+_]+\\w+\\(__ctrl\\)|httpcontext\\.current\\.|createobject\\(|wscript\\.shell",
+        "description": "NemesIIS (CVE-2026-142748): VB.NET code in the decoded request (Shared Sub New, #Const, #If, Sub R(__ctrl), HttpContext.Current, CreateObject, WScript.Shell)",
+        "tags": {
+          "tag": [
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce",
+            "injection"
+          ]
+        },
+        "impact": "8"
+      },
+      {
+        "id": "5087",
+        "rule": "(?:\\xe2\\x80[\\x9c\\x9d]|\\xef\\xbc\\x82|[\u201c\u201d\uff02]|%e2%80%9[cd]|%ef%bc%82).*(?:\\xe2\\x80[\\xa8\\xa9]|[\u2028\u2029]|%e2%80%a[89])",
+        "description": "NemesIIS (CVE-2026-142748): Unicode quote followed by a Unicode line separator in the decoded request",
+        "tags": {
+          "tag": [
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce",
+            "injection"
+          ]
+        },
+        "impact": "7"
+      },
+      {
+        "id": "5088",
+        "rule": ":(?:[^/]{0,24}?(?:[\\u201c\\u201d\\uff02'?]|\\xe2\\x80[\\x9c\\x9d]|\\xef\\xbc\\x82))?,(?:&[oh])?1\\)",
+        "description": "NemesIIS (CVE-2026-142748): the :\u201d,1) prefix after any path segment in the decoded request",
+        "tags": {
+          "tag": [
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce"
+          ]
+        },
+        "impact": "8"
+      },
+      {
+        "id": "5089",
+        "rule": "winsxs|aspnet_webadmin",
+        "description": "NemesIIS (CVE-2026-142748): decoded URL reaches into WinSxS (aspnet_webadmin default.aspx carrier)",
+        "tags": {
+          "tag": [
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce"
+          ]
+        },
+        "impact": "8"
+      },
+      {
+        "id": "5090",
+        "rule": "(?:(?:[/\\\\]|%2f|%5c)(?:\\.|%2e){3,}){2,}(?:[/\\\\]|%2f|%5c)",
+        "description": "NemesIIS (CVE-2026-142748): repeated multi-dot path segments in the decoded URL",
+        "tags": {
+          "tag": [
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce",
+            "dt"
+          ]
+        },
+        "impact": "7"
+      },
+      {
+        "id": "5091",
+        "rule": "/\\(x\\([^)/]{0,64}\\)\\)",
+        "description": "NemesIIS (CVE-2026-142748): ASP.NET cookieless X() token in the decoded URL",
+        "tags": {
+          "tag": [
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce"
+          ]
+        },
+        "impact": "7"
+      },
+      {
+        "id": "5092",
+        "rule": "nemesiis-rce|echo[\\s+_]+(?:rce:|hg[0-9a-f]{8}\\b)|cmd(?:\\.exe)?[\\s+_]+/c[\\s+_]+(?:whoami|powershell)|-enc(?:odedcommand)?[\\s+_]+[a-z0-9+/=]{20,}",
+        "description": "NemesIIS (CVE-2026-142748): command payload in the decoded request (cmd /c whoami, echo RCE:, -EncodedCommand)",
+        "tags": {
+          "tag": [
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce",
+            "cmdi"
+          ]
+        },
+        "impact": "7"
+      },
+      {
+        "id": "5093",
+        "rule": "(?:^|/)web~1\\.con",
+        "description": "IIS2Bleed (CVE-2026-145705): web.config requested by its 8.3 short name in the decoded URL",
+        "tags": {
+          "tag": [
+            "iis2bleed",
+            "CVE-2026-145705",
+            "disclosure"
+          ]
+        },
+        "impact": "7"
+      },
+      {
+        "id": "5094",
+        "rule": "nemesiis",
+        "description": "NemesIIS (CVE-2026-142748): tool or payload marker in the decoded request",
+        "tags": {
+          "tag": [
+            "nemesiis",
+            "CVE-2026-142748",
+            "rce"
+          ]
+        },
+        "impact": "7"
+      },
+      {
         "id": "5079",
         "rule": "(?:script>[^<]*alert\\()",
         "description": "Detects HTML injection test",
@@ -37,7 +158,7 @@
       {
         "id": "5082",
 
-        "rule": "(?:(\\s+(and|or)\\s+|;|=|]-|\\+)(|not\\s+)(\\(|exp|json_keys|extractvalue|updatexml|row|select|\\d+=\\d+\\W))",
+        "rule": "(?:(\\s+(and|or)\\s+|;|=|]-|\\+)(|not\\s+)(\\(|exp\\s*\\(|json_keys\\s*\\(|extractvalue\\s*\\(|updatexml\\s*\\(|row\\s*\\(|select\\b|\\d+=\\d+\\W))",
         "description": "Detects logic manipulation",
         "tags": {
           "tag": [

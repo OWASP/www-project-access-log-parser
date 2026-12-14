@@ -46,7 +46,7 @@ def urldecode(url):
     if url.find(" ") == -1:
         url = url.replace("+", " ")
         
-    p = re.compile("%(?=[0-9A-F]{2})")
+    p = re.compile("%(?=[0-9A-Fa-f]{2})") #upper or lower case hex: %2F and %2f are both "/"
     
     plist = p.split(url)
     if len(plist) > 1:
@@ -59,33 +59,29 @@ def urldecode(url):
     return url
 
 
-def replaceUnicodeChar(strUurl):
-    boolFirstLine = True
-    strReturnWithChars = ""
-    if '%u' in strUurl:
-        urllist = strUurl.split('%u')
-        for s in urllist:
-            sTmpUnicode = s[:4]
-            if all(c in string.hexdigits for c in sTmpUnicode):
-               seq = ('\\u', sTmpUnicode )
-               strFunicode = ''.join(seq) 
-               if len(s) > 4: #include everything else in string
-                 seq = (strReturnWithChars,strFunicode.encode().decode('unicode_escape'), s[len(s)-4:]) 
-               else: #string was only the unicode char
-                 seq = (strReturnWithChars,strFunicode.encode().decode('unicode_escape'))   
-               strReturnWithChars = ''.join(seq) 
-            else: #was not hex ... could be the first line or perhaps not a properly formated URL?
-              if boolFirstLine == True:
-                seq = (strReturnWithChars, s )
-                boolFirstLine = False
-              else:
-                seq = (strReturnWithChars, '%u', s )
+#%uXXXX is the non-standard Unicode escape IIS accepts. A UTF-16 surrogate pair (%uD83D%uDE00) is one character
+unicodeEscapePair = re.compile("%u(d[89ab][0-9a-f]{2})%u(d[c-f][0-9a-f]{2})", re.IGNORECASE)
+unicodeEscape = re.compile("%u([0-9a-f]{4})", re.IGNORECASE)
 
-              strReturnWithChars = ''.join(seq )
-            
-    else:
-      strReturnWithChars = strUurl
-    return strReturnWithChars
+def replaceUnicodeChar(strUurl):
+    """
+    replace %uXXXX with the character it encodes, keeping all other text. A %u not followed by four hex digits
+    stays as it is, and so does a lone surrogate (%uD800-%uDFFF), which cannot be written to a UTF-8 file
+    """
+    if '%u' not in strUurl and '%U' not in strUurl:
+      return strUurl
+
+    def pairToChar(m):
+      intHigh, intLow = int(m.group(1), 16), int(m.group(2), 16)
+      return chr(0x10000 + ((intHigh - 0xD800) << 10) + (intLow - 0xDC00))
+
+    def escapeToChar(m):
+      intCode = int(m.group(1), 16)
+      if 0xD800 <= intCode <= 0xDFFF:
+        return m.group(0)
+      return chr(intCode)
+
+    return unicodeEscape.sub(escapeToChar, unicodeEscapePair.sub(pairToChar, strUurl))
     
 
 def HexDecode(strhURL, strHexIdentifier):
@@ -124,44 +120,21 @@ def HexDecode(strhURL, strHexIdentifier):
    
     
 
+#CHAR(n), CHR(n) and NCHAR(n) in any case. Not the end of a longer name: VARCHAR(9) is a type, not a tab
+charFunction = re.compile(r"(?<![0-9a-z_])(n?char|chr)\(([0-9]+)\)", re.IGNORECASE)
+
 def replaceChar(strEURL):
     """
-    replace CHAR() with character
+    replace CHAR(n), CHR(n) and NCHAR(n) with the character, keeping all other text. A number over 256 stays as it
+    is, and so does 0: a NUL byte in the output breaks readers of the processed file
     """
-    strCHARACTER = ""
-    if 'CHR(' in strEURL:
-        strCHARACTER = 'CHR('
-    elif 'CHAR(' in strEURL:
-        strCHARACTER = 'CHAR('
-    if strCHARACTER != "":
-        urllist = strEURL.split(strCHARACTER)
-        strReturnWithChars = ""
-        for s in urllist:
-            strTmpPart = ""
-            #print(s)
-            if ")" in s or strCHARACTER in s:  
-              if len(s) > s.index(')') + 1:
-                tmpChrCode = s[:s.index(')')]
-                if tmpChrCode.isdigit():
-                    if int(s[:s.index(')')]) < 257:
-                      seq = (strReturnWithChars, chr(int(s[:s.index(')')])),s[s.index(')') +1 -len(s):])
-                      strReturnWithChars = strTmpPart.join( seq )
-                    else:
-                      #print (s[:s.index(')')] + " is not a valid char number:" + strEURL)
-                      seq = (strReturnWithChars,strCHARACTER,s[:s.index(')')] ,s[s.index(')') -len(s):])
-                      strReturnWithChars = strTmpPart.join(seq )                        
-                else:
-                  seq = (strReturnWithChars, s )
-                  strReturnWithChars = strTmpPart.join(seq )  
-              else:
-                  seq = (strReturnWithChars, s )
-                  strReturnWithChars = strTmpPart.join(seq )
-            else:
-                seq = (strReturnWithChars, s )
-                strReturnWithChars = strTmpPart.join(seq )                  
-    else:
-        strReturnWithChars = strEURL
-    return strReturnWithChars
+    def charToText(m):
+      intCode = int(m.group(2))
+      if intCode == 0 or intCode > 256:
+        return m.group(0)
+      return chr(intCode)
+
+    return charFunction.sub(charToText, strEURL)
 
 def replaceString(strInputLine, strMatchText, strReplace):
     strReplaceReturn = strInputLine
