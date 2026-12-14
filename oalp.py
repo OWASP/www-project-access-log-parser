@@ -188,7 +188,8 @@ def customIDS (strMatchCheck, idsFileHandle):
     #print(strMatchCheck)
 
 def logIDS(fP, logline):
-    fP.write("\"" + logline.replace("|", "\",\"") + "\"" + "\n")
+    #logline is id|description|matched text. The matched text may hold "|" and quotes: split only twice and double the quotes
+    fP.write(",".join('"' + field.replace('"', '""') + '"' for field in logline.split("|", 2)) + "\n")
 
 def appendQuote(strRow):
     if right(strRow, 1) != '"':
@@ -345,7 +346,8 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
     if boolphpids == True and boolOutputIDS == True:
         try:
             file_handle_ids = io.open(original_out + ".IDS" + file_extension, "a", encoding=outputEncoding) #open file handle for logging IDS matches
-            file_handle_ids.write('"ID,"Description","match"' + "\n")
+            if file_handle_ids.tell() == 0: #the file is appended to for each input file: write the header once
+                file_handle_ids.write('"ID","Description","match"' + "\n")
         except IOError as e:
              print(f"Error opening file for IDS logging: {e.strerror}")
              sys.exit(-1)
