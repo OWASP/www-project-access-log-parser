@@ -120,44 +120,21 @@ def HexDecode(strhURL, strHexIdentifier):
    
     
 
+#CHAR(n), CHR(n) and NCHAR(n) in any case. Not the end of a longer name: VARCHAR(9) is a type, not a tab
+charFunction = re.compile(r"(?<![0-9a-z_])(n?char|chr)\(([0-9]+)\)", re.IGNORECASE)
+
 def replaceChar(strEURL):
     """
-    replace CHAR() with character
+    replace CHAR(n), CHR(n) and NCHAR(n) with the character, keeping all other text. A number over 256 stays as it
+    is, and so does 0: a NUL byte in the output breaks readers of the processed file
     """
-    strCHARACTER = ""
-    if 'CHR(' in strEURL:
-        strCHARACTER = 'CHR('
-    elif 'CHAR(' in strEURL:
-        strCHARACTER = 'CHAR('
-    if strCHARACTER != "":
-        urllist = strEURL.split(strCHARACTER)
-        strReturnWithChars = ""
-        for s in urllist:
-            strTmpPart = ""
-            #print(s)
-            if ")" in s or strCHARACTER in s:  
-              if len(s) > s.index(')') + 1:
-                tmpChrCode = s[:s.index(')')]
-                if tmpChrCode.isdigit():
-                    if int(s[:s.index(')')]) < 257:
-                      seq = (strReturnWithChars, chr(int(s[:s.index(')')])),s[s.index(')') +1 -len(s):])
-                      strReturnWithChars = strTmpPart.join( seq )
-                    else:
-                      #print (s[:s.index(')')] + " is not a valid char number:" + strEURL)
-                      seq = (strReturnWithChars,strCHARACTER,s[:s.index(')')] ,s[s.index(')') -len(s):])
-                      strReturnWithChars = strTmpPart.join(seq )                        
-                else:
-                  seq = (strReturnWithChars, s )
-                  strReturnWithChars = strTmpPart.join(seq )  
-              else:
-                  seq = (strReturnWithChars, s )
-                  strReturnWithChars = strTmpPart.join(seq )
-            else:
-                seq = (strReturnWithChars, s )
-                strReturnWithChars = strTmpPart.join(seq )                  
-    else:
-        strReturnWithChars = strEURL
-    return strReturnWithChars
+    def charToText(m):
+      intCode = int(m.group(2))
+      if intCode == 0 or intCode > 256:
+        return m.group(0)
+      return chr(intCode)
+
+    return charFunction.sub(charToText, strEURL)
 
 def replaceString(strInputLine, strMatchText, strReplace):
     strReplaceReturn = strInputLine
