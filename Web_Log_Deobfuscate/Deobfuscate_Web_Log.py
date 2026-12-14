@@ -112,7 +112,8 @@ def HexDecode(strhURL, strHexIdentifier):
           #print (strTmpUlistItem, strTmpHex)
           intHexLen = len(strTmpHex)
           if intHexLen > 1 and (intHexLen % 2) == 0: #ensure proper length for conversion
-            strHexDecoded = strHexDecoded + binascii.unhexlify(strTmpHex).decode('unicode_escape') + strhURL.replace(strHexDecoded + strHexIdentifier + strTmpHex, "", 1)
+            #one character per byte: an SQL hex literal holds bytes, not Python escapes (unicode_escape raised on 0x5C78, "\x")
+            strHexDecoded = strHexDecoded + binascii.unhexlify(strTmpHex).decode('latin-1') + strhURL.replace(strHexDecoded + strHexIdentifier + strTmpHex, "", 1)
           else:
             strHexDecoded = strHexDecoded + strTmpUlistItem
         else:
