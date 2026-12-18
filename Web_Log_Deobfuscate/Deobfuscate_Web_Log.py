@@ -1,7 +1,7 @@
 #Input a log file that contains encoded text
 #this script will replace hex (0x), ASCII, Unicode percent encoded characters, and interpreted CHAR() commands. 
 
-#Copyright (c) 2021 Ryan Boyle randomrhythm@rhythmengineering.com.
+#Copyright (c) 2026 Ryan Boyle randomrhythm@rhythmengineering.com.
 #Copyright (c) 2012 Jenny Qian.
 #All rights reserved.
 
@@ -18,9 +18,11 @@
 #You should have received a copy of the GNU General Public License
 #along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+import codecs
 import re
 import string
 import sys
+import unicodedata
 import binascii
 inputEncoding = "utf-8"
 
@@ -35,28 +37,56 @@ def build_cli_parser():
 
     return parser
 
+#Characters that change how text displays or where a line breaks without showing themselves: bidi
+#overrides and isolates (U+202E), zero-width and other format characters (U+200B, U+FEFF), line and
+#paragraph separators (U+2028, U+2029) and control characters other than tab, CR and LF (NEL U+0085).
+#Decoded text can hold them, so output shows them as \\uXXXX instead. Only for display: rules should
+#keep matching the decoded text itself, where a payload's U+2028 is a real character
+def makeVisible(text):
+    out = []
+    for ch in text:
+        if ch in "\t\r\n" or unicodedata.category(ch) not in ("Cf", "Cc", "Zl", "Zp"):
+            out.append(ch)
+        elif ord(ch) > 0xFFFF:
+            out.append("\\U%08X" % ord(ch))
+        else:
+            out.append("\\u%04X" % ord(ch))
+    return "".join(out)
+
+
 def urldecode(url):
     """
     Decode an encoded url. https://github.com/jennyq/urldecode
-    
+
     Usage: 
     url = 'http://www.example.com/this%20is%20my%20test%20%26%20%23%24'
     decoded_url = urldecode(url)
+
+    This variant excludes NUL (%00) bytes from the decoded result.
     """
     if url.find(" ") == -1:
         url = url.replace("+", " ")
         
-    p = re.compile("%(?=[0-9A-Fa-f]{2})") #upper or lower case hex: %2F and %2f are both "/"
-    
-    plist = p.split(url)
-    if len(plist) > 1:
-        for i in range(1, len(plist)):
-            plist[i] = '%s%s' % (chr(int((plist[i])[:2], 16)), (plist[i])[2:])
-        
-        decoded_url = ''.join(plist)
-        
-        return decoded_url
-    return url
+    if not percentRun.search(url):
+        return url
+    return percentRun.sub(_decodePercentRun, url)
+
+
+#A run of %XX escapes is one byte string, decoded as UTF-8 so %E2%80%9D is one character (U+201D)
+#instead of three. Bytes that are not valid UTF-8 (overlong %C0%AE, a lone %FF, a cut-off sequence)
+#keep the one-character-per-byte Latin-1 form, so encoding tricks stay visible as they always were.
+#NUL is removed after decoding: a %00 inside a sequence breaks it rather than being skipped over
+percentRun = re.compile("(?:%[0-9A-Fa-f]{2})+")
+
+def _latin1Fallback(error):
+    #codec error handler: each byte that is not valid UTF-8 becomes the Latin-1 character with its value
+    return (error.object[error.start:error.end].decode("latin-1"), error.end)
+
+codecs.register_error("deobfuscate_latin1", _latin1Fallback)
+
+def _decodePercentRun(match):
+    data = bytes.fromhex(match.group(0).replace("%", ""))
+    return data.decode("utf-8", "deobfuscate_latin1").replace("\x00", "")
 
 
 #%uXXXX is the non-standard Unicode escape IIS accepts. A UTF-16 surrogate pair (%uD83D%uDE00) is one character
@@ -126,7 +156,7 @@ charFunction = re.compile(r"(?<![0-9a-z_])(n?char|chr)\(([0-9]+)\)", re.IGNORECA
 def replaceChar(strEURL):
     """
     replace CHAR(n), CHR(n) and NCHAR(n) with the character, keeping all other text. A number over 256 stays as it
-    is, and so does 0: a NUL byte in the output breaks readers of the processed file
+    is, and so does 0: urldecode drops NUL bytes too
     """
     def charToText(m):
       intCode = int(m.group(2))

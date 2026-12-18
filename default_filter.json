@@ -190,6 +190,116 @@
         "impact":"5"
       },
       {
+        "id":"96",
+        "rule":"169(?:\\.|%2e|%252e)254(?:\\.|%2e|%252e)169(?:\\.|%2e|%252e)254|metadata(?:\\.|%2e)google(?:\\.|%2e)internal|100\\.100\\.100\\.200|fd00:ec2::254",
+        "description":"Cloud instance metadata address in the request (SSRF to read cloud credentials)",
+        "tags":{
+          "tag":[
+            "ssrf",
+            "cloud"
+          ]
+        },
+        "impact":"6"
+      },
+      {
+        "id":"97",
+        "rule":"/(?:trace|elmah|glimpse)\\.axd(?:$|/)|/setupwizard\\.aspx/|/bin/screenconnect\\.|(?:^|&)email=autodiscover/autodiscover\\.json|@[\\w.-]+/(?:owa|mapi|powershell|ecp|autodiscover|ews)(?:/|$|&|\\?)|/owa/auth/[a-z0-9]{1,3}\\.js$|/ecp/[a-z0-9]{1,3}\\.js$|/_layouts/1[56]/(?:spinstall\\d*|ghostfile\\w*)\\.aspx$|/_layouts/1[56]/debug_dev\\.js$|/install/installwizard\\.aspx",
+        "description":"IIS / ASP.NET exploit or debug endpoint: trace, elmah or glimpse.axd, ScreenConnect SetupWizard.aspx/ (CVE-2024-1709) or its installer, Exchange ProxyLogon x.js and ProxyShell (autodiscover.json?@host/ews, @zdi/Powershell), SharePoint ToolShell web shells (spinstall0.aspx, debug_dev.js), DotNetNuke InstallWizard",
+        "tags":{
+          "tag":[
+            "iis",
+            "aspnet",
+            "recon"
+          ]
+        },
+        "impact":"5"
+      },
+      {
+        "id":"98",
+        "rule":"/telerik\\.web\\.ui\\.(?:webresource\\.axd|dialoghandler\\.aspx|spellcheckhandler\\.axd)$",
+        "description":"Telerik UI handler (RadAsyncUpload CVE-2019-18935, DialogHandler CVE-2017-9248): a probe on sites without Telerik UI, normal traffic on sites that use it",
+        "tags":{
+          "tag":[
+            "iis",
+            "aspnet",
+            "recon"
+          ]
+        },
+        "impact":"3"
+      },
+      {
+        "id":"99",
+        "rule":"alfacgiapi|alfa_data|/(?:alfa|wso\\d*|c99|r57|b374k|indoxploit|marijuana|xmrlpc|aspxspy|cmdasp|shell|cmd|up|uploader)\\.(?:php\\d?|phtml|aspx?|ashx|asmx|jspx?|cer|asa)$",
+        "description":"Request for a known web shell or web shell kit path (scanning for servers someone else compromised)",
+        "tags":{
+          "tag":[
+            "webshell",
+            "recon"
+          ]
+        },
+        "impact":"4"
+      },
+      {
+        "id":"100",
+        "rule":"/_ignition/execute-solution|phpunit/(?:phpunit/)?src/util/php/eval-stdin\\.php|^/actuator(?:/|$)|/developmentserver/metadatauploader|/\\+csco[el]\\+/|/cgi-bin/luci/;stok=|/boaform/admin/form|^/hnap1/?$|/gponform/|invokefunction&function=call_user_func|^/_cat/indices|^/_cluster/settings|^/_all/_search|/sdk/weblanguage$|/invoker/jmxinvokerservlet|/jmx-console(?:/|$)|/web-console/|^/manager/html|/mifs/|viewdefaultdecorator\\.action|/scripts/setup\\.php$|/appget\\.cgi$|^/remote/login$|/dana-na/|/dana-cached/|/global-protect/prelogin\\.esp|/logon/logonpoint/|/sslvpn_logon\\.shtml|/mics/|/solr/admin/|/geoserver/|/cs/satellite",
+        "description":"Probe of another product's known exploit endpoint (Laravel Ignition, PHPUnit eval-stdin, Spring Actuator, SAP Visual Composer, ThinkPHP, an open Elasticsearch, Hikvision webLanguage, JBoss, Tomcat manager, Ivanti EPMM, Confluence, phpMyAdmin setup, Solr, GeoServer, Oracle WebCenter Sites, router and IoT CGI) or a VPN appliance login (FortiGate, Ivanti/Pulse, GlobalProtect, Citrix, SonicWall, Cisco ASA)",
+        "tags":{
+          "tag":[
+            "recon",
+            "exploit"
+          ]
+        },
+        "impact":"3"
+      },
+      {
+        "id":"101",
+        "rule":"/\\.env(?:\\.[\\w-]+)*~?$|/\\.git(?:/|$)|/\\.svn/|/\\.hg/|/\\.aws/|/\\.ssh/|/\\.vscode/sftp\\.json$|/sftp-config\\.json$|/\\.htpasswd$|/\\.docker/config\\.json$|/\\.npmrc$|/\\.s3cfg$|/wp-config\\.php(?:\\.\\w+|~)$|/web\\.config(?:\\.\\w+|~)?$|/\\.git-credentials$|/\\.gcloud/|/\\.terraform/|/\\.docker/|/\\.kube/|/\\.azure/|/web-inf(?:/|$)|/appsettings(?:\\.[\\w-]+)?\\.json$|/docker-compose\\.ya?ml$|/_vti_pvt/service\\.cnf$|/phpinfo(?:\\.php)?$|/info\\.php$|/_profiler/phpinfo",
+        "description":"Request for a secrets or configuration file (.env, .git, .git-credentials, .aws, .gcloud, .azure, .kube, .docker, .terraform, .ssh, sftp-config.json, web.config, ASP.NET Core appsettings.json, docker-compose.yml, FrontPage service.cnf, WEB-INF, backups) or a phpinfo page",
+        "tags":{
+          "tag":[
+            "disclosure",
+            "recon"
+          ]
+        },
+        "impact":"3"
+      },
+      {
+        "id":"102",
+        "rule":"^/(?:api/)?(?:mcp|sse)/?$|^/\\.well-known/mcp|^/v1/models$|^/v1/chat/completions$",
+        "description":"Probe for an exposed AI service (MCP server, OpenAI-compatible API)",
+        "tags":{
+          "tag":[
+            "recon",
+            "ai"
+          ]
+        },
+        "impact":"2"
+      },
+      {
+        "id":"103",
+        "rule":"nmap(?:\\+|\\s)scripting(?:\\+|\\s)engine|sqlmap/|nikto/|projectdiscovery|wpscan(?:\\+|\\s)v|masscan/|zgrab/|gobuster/|dirbuster-|feroxbuster/|ffuf/|acunetix-|netsparker",
+        "description":"Offensive security scanner user agent (Nmap NSE, sqlmap, Nikto, Nuclei, WPScan, masscan, zgrab ...)",
+        "tags":{
+          "tag":[
+            "recon",
+            "scanner"
+          ]
+        },
+        "impact":"2"
+      },
+      {
+        "id":"104",
+        "rule":"^(?:127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|localhost|::1|0\\.0\\.0\\.0|0:0:0:0:0:0:0:1),",
+        "description":"X-Forwarded-For starting with a loopback address: the client forged the header so the request would look local",
+        "tags":{
+          "tag":[
+            "spoofing",
+            "recon"
+          ]
+        },
+        "impact":"4"
+      },
+      {
         "id":"105",
         "rule":"iis2bleed",
         "description":"IIS2Bleed (CVE-2026-145705): exploit or audit tool user agent (iis2bleed-poc, iis2bleed-audit)",
@@ -202,6 +312,42 @@
           ]
         },
         "impact":"6"
+      },
+      {
+        "id":"106",
+        "rule":"ll\\|'\\|'\\|",
+        "description":"njRAT (Bladabindi) bot check-in (ll, then fields split by pipe-quote-pipe): an infected machine beaconing to this address, likely an old command-and-control address",
+        "tags":{
+          "tag":[
+            "malware",
+            "c2"
+          ]
+        },
+        "impact":"3"
+      },
+      {
+        "id":"107",
+        "rule":"^t3s?$",
+        "description":"WebLogic T3 protocol probe (http.sys logs it as a bad request)",
+        "tags":{
+          "tag":[
+            "recon",
+            "weblogic"
+          ]
+        },
+        "impact":"3"
+      },
+      {
+        "id":"108",
+        "rule":"^connect$",
+        "description":"CONNECT request: a test for an open proxy",
+        "tags":{
+          "tag":[
+            "recon",
+            "proxy"
+          ]
+        },
+        "impact":"2"
       },
       {
         "id":"1",
