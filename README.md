@@ -64,6 +64,8 @@ External references:
 
 [Formatting and Deobfuscating Web Logs - Detecting Suspicious Activity](https://www.randomsecurityblog.com/2020/03/formatting-and-deobfuscating-web-logs.html)
 
+[Quick wins after an IIS vulnerability drops: triage with OALP and JJE](https://www.randomsecurityblog.com/2026/12/quick-wins-after-iis-vulnerability.html)
+
 ## Running the tests
 
 The tests use only the standard library. From the repository folder:
