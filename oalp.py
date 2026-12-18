@@ -189,7 +189,8 @@ def customIDS (strMatchCheck, idsFileHandle):
 
 def logIDS(fP, logline):
     #logline is id|description|matched text. The matched text may hold "|" and quotes: split only twice and double the quotes
-    fP.write(",".join('"' + field.replace('"', '""') + '"' for field in logline.split("|", 2)) + "\n")
+    #makeVisible: the match is written with bidi, zero-width and separator characters as \uXXXX
+    fP.write(Deobfuscate_Web_Log.makeVisible(",".join('"' + field.replace('"', '""') + '"' for field in logline.split("|", 2))) + "\n")
 
 def appendQuote(strRow):
     if right(strRow, 1) != '"':
@@ -545,10 +546,12 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
                             #outputRow = outputRow + '\"'
                             if boolOutputUnformatted == True:
                                 with io.open(str_output_path + ".Unformatted", "a", encoding=outputEncoding) as fU:#Unformatted output that eluded a final quote
-                                    fU.write(outputRow + "\n")
+                                    fU.write(Deobfuscate_Web_Log.makeVisible(outputRow) + "\n")
                         outputRow = appendQuote(outputRow) 
 
                         if boolExcludeRow == False:
+                            #rules have run: show hidden characters as \uXXXX so they cannot reorder, hide or split the row
+                            outputRow = Deobfuscate_Web_Log.makeVisible(outputRow)
                             f.write(outputRow + "\n")
                             if boolSuspiciousLineFound == True:
                                 boolSuspiciousLineFound = False
