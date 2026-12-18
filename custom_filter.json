@@ -123,6 +123,30 @@
         "impact": "7"
       },
       {
+        "id": "5095",
+        "rule": "169\\.254\\.169\\.254|metadata\\.google\\.internal|100\\.100\\.100\\.200|fd00:ec2::254",
+        "description": "Cloud instance metadata address in the decoded request (SSRF to read cloud credentials)",
+        "tags": {
+          "tag": [
+            "ssrf",
+            "cloud"
+          ]
+        },
+        "impact": "6"
+      },
+      {
+        "id": "5096",
+        "rule": "/\\.env(?:\\.[\\w-]+)?$|/\\.git(?:/|$)|/\\.aws/|/\\.ssh/|/web\\.config(?:\\.\\w+|~)?$",
+        "description": "Request for a secrets or configuration file in the decoded URL (.env, .git, .aws, .ssh, web.config)",
+        "tags": {
+          "tag": [
+            "disclosure",
+            "recon"
+          ]
+        },
+        "impact": "3"
+      },
+      {
         "id": "5079",
         "rule": "(?:script>[^<]*alert\\()",
         "description": "Detects HTML injection test",

@@ -64,5 +64,13 @@ External references:
 
 [Formatting and Deobfuscating Web Logs - Detecting Suspicious Activity](https://www.randomsecurityblog.com/2020/03/formatting-and-deobfuscating-web-logs.html)
 
+## Running the tests
+
+The tests use only the standard library. From the repository folder:
+
+                  python -m unittest discover -s tests -v
+
+`tests/test_deobfuscate.py` covers Web_Log_Deobfuscate's decoding, `tests/test_filters.py` the rule files (each rule is checked against log columns the way oalp.py applies it: default_filter.json on the raw column, custom_filter.json after deobfuscation), and `tests/test_oalp_cli.py` runs oalp.py on a small IIS log (-m -p -r -d). The attack and benign columns are in `tests/oalp_test_support.py`.
+
 ## Contributions
 * ### [P-venkatsai](https://github.com/P-venkatsai) - The first community contribution and a significant one at that.
