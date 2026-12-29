@@ -45,7 +45,14 @@ def parse_original_logs(original_logs, field_names):
     return parsed_logs, header_info #return logs and header row
 
 def extract_values(input_str):
-    # Correct the format of the input string
+    # Field names as JSON: {"ip": "client", "user": "who"}
+    try:
+        data = json.loads(input_str)
+        if isinstance(data, dict):
+            return data
+    except ValueError:
+        pass
+    # or as a list: ip: client, user: who (also what is left of JSON when a shell removes its quotes)
     data = {key: value for key, value in re.findall(r"(\w+): (\w+)", input_str)}
     return data
 
@@ -67,7 +74,7 @@ def parseJSONLogs(file_path,output_file_path,fieldNames):
 
     # Parse and convert to CLF
     if fieldNames:
-        parsed_logs, tmp_header=parse_original_logs(original_logs,json.loads(json.dumps(extract_values(fieldNames))))
+        parsed_logs, tmp_header=parse_original_logs(original_logs,extract_values(fieldNames))
     else:
         parsed_logs, tmp_header = parse_original_logs(original_logs, {})
     # Write CLF log entries to a file

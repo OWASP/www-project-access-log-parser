@@ -42,7 +42,6 @@ bool_autodetect_format = True #override boolIIS with autodetection of log format
 bool_log_header_row = True #Log the header_row
 boolIIS = False #Use IIS settings (set boolExpectDefaultFormat = False and strdateFormat = "")
 #end config section
-boolSuspiciousLineFound = False #variable used to track when a line contains encoded data
 phpidSignatures = {} #phpids signatures
 customSignatures = {} #IDS signatures for deobfuscated log entries
 boolHead = False
@@ -56,6 +55,8 @@ force_header_validation = True #Checks for differences in header values between 
 sani_pattern = r"" #Regex used to remove sensitive data from logs
 sani_replacement = "" #Replacement for sensitive data found with above regex
 disabled_rules = [] #This is used to disable rules that are not useful or cause false positives.
+output_locks = {} #one lock for each output file, used with --multi-file-output (see process_file)
+output_locks_guard = threading.Lock()
 
 
 logger = logging.getLogger(__name__)
@@ -213,19 +214,20 @@ def strip_nul_bytes(lines, nul_lines):
         yield line
 
 def deobfuscateEncoding(line):
-    global boolSuspiciousLineFound
+    #returns the decoded text and True if the encoding is suspicious
     if (line[:1] == "+" and line.replace("+", "").replace("]", "").isnumeric()) == True:
-        return line#time zone does not need deobfuscating
+        return line, False#time zone does not need deobfuscating
     strOutput = Deobfuscate_Web_Log.replaceChar(Deobfuscate_Web_Log.urldecode(line))
     strOutput = Deobfuscate_Web_Log.urldecode(strOutput)#second pass for things like %2520
     strOutput = Deobfuscate_Web_Log.replaceUnicodeChar(strOutput)
     strOutput = Deobfuscate_Web_Log.HexDecode(strOutput, '0x')
     strOutput = Deobfuscate_Web_Log.HexDecode(strOutput, '0X')
+    boolSuspicious = False
     strTmpCompare = line # used to identify supicious activity
     if boolOutputSuspicious == True and strTmpCompare != strOutput:
         if strTmpCompare.replace("%2520", " ").replace("%20", " ") != strOutput:
-          boolSuspiciousLineFound = True
-    return strOutput
+          boolSuspicious = True
+    return strOutput, boolSuspicious
             
 def CheckRemainingColumns(row_Check, intCurrentLoc, boolNumeric):#check for special chars followed by numeric
     boolSpecialFound = False
@@ -244,7 +246,12 @@ def CheckRemainingColumns(row_Check, intCurrentLoc, boolNumeric):#check for spec
 def process_file(file_path, file_name, output_path, str_header_row = ""):
     # str_header_row must be passed by keyword: the 4th positional parameter of
     # fileProcess() is original_output_path, not the header row.
-    fileProcess(file_path, file_name, output_path, str_header_row=str_header_row)
+    # Files with the same name in different folders share an output file: process those one at a time, or the
+    # threads overwrite each other's rows.
+    with output_locks_guard:
+        output_lock = output_locks.setdefault(os.path.normcase(output_path + file_name), threading.Lock())
+    with output_lock:
+        fileProcess(file_path, file_name, output_path, str_header_row=str_header_row)
 
 def process_directory(input_path, output_path, str_header_row = "", file_types=None):
     with concurrent.futures.ThreadPoolExecutor() as executor:
@@ -275,20 +282,25 @@ def process_directory(input_path, output_path, str_header_row = "", file_types=N
                 #log error
 
 def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="", str_header_row = "", int_resume_line=0, overide_encoding=""):
-    global boolSuspiciousLineFound
     global boolHead
     global columnCount
+    boolSuspiciousLineFound = False #tracks when a line contains encoded data. Not global: files can be processed in parallel
     boolIDSdetection = False
     int_line_count = 0
     int_parse_errors = 0 #rows that could not be parsed and were written to the .errors file
     nul_lines = [0] #lines whose NUL bytes were removed (strip_nul_bytes)
+    str_json_copy = "" #converted copy of a JSON file, removed at the end
     
     tmp_input_encoding = inputEncoding
     if overide_encoding != "":
         tmp_input_encoding = overide_encoding
 
     if boolJSON:     #checking if input file type is json and converting it CLF
-       strInputFpath, tmp_header_row=jsonLogParser.parseJSONLogs(strInputFpath,strOutputPath,customJsonFieldNames)
+       if boolSingleFile == False: #files are processed in parallel: each one needs its own converted copy
+           strInputFpath, tmp_header_row=jsonLogParser.parseJSONLogs(strInputFpath,strOutPath + strFileName,customJsonFieldNames)
+           str_json_copy = strInputFpath
+       else:
+           strInputFpath, tmp_header_row=jsonLogParser.parseJSONLogs(strInputFpath,strOutputPath,customJsonFieldNames)
        if bool_log_header_row:
            str_header_row = '"' + '","'.join(tmp_header_row) + '"' # for the future. Right now we only support certain fields via JSON
            str_header_row = '"ip","user","date","request","status","size"'
@@ -450,7 +462,9 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
 
                             
                             if boolDeobfuscate == True: #perform decoding
-                                saniColumn = deobfuscateEncoding(saniColumn)
+                                saniColumn, boolSuspiciousEncoding = deobfuscateEncoding(saniColumn)
+                                if boolSuspiciousEncoding:
+                                    boolSuspiciousLineFound = True
                                 saniColumn = str.replace(saniColumn, quotecharacter,"").replace("\n", "").replace("\rz", "") #remove format characters
                             if boolphpids == True and boolIDSdetection != True:
                                 boolIDSdetection = customIDS(saniColumn.lower(),file_handle_ids)
@@ -590,6 +604,8 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
         print(f"{bcolors.WARNING}Warning: NUL bytes were removed from {nul_lines[0]} line(s) of {strInputFpath} (a zero-filled block or a crafted request){bcolors.ENDC}")
     if os.path.isfile(strInputFilePath +".tmp"):
         os.remove(strInputFilePath +".tmp")     
+    if str_json_copy != "":
+        os.remove(str_json_copy)
     if boolphpids == True and boolOutputIDS == True:
         file_handle_ids.close() #close file handle for IDS log output
     if boolphpids == True or boolOutputSuspicious == True or boolOutputInteresting == True:#open file handle for interesting log output
@@ -632,6 +648,8 @@ if opts.boolJSON:
     boolJSON=opts.boolJSON
     strLineBeginingRE = ""
     boolExpectDefaultFormat = False
+if opts.customJsonFieldNames:
+    customJsonFieldNames = opts.customJsonFieldNames
 if boolIIS == True:
     config_iis()
 if opts.header_row:
