@@ -1,20 +1,28 @@
 audience:
-  - builder
+  - defender
+documentation:
+  - https://github.com/OWASP/www-project-access-log-parser/blob/master/README.md
+downloads:
+  - https://github.com/OWASP/www-project-access-log-parser/archive/refs/heads/master.zip
 leaders:
   - name: Ryan Boyle
     email: ryan.boyle@owasp.org
+    github: RandomRhythm
 level: 2
 license:
   - AGPL-3.0
 name: OWASP Access Log Parser
-pitch: Parse and format web access logs for analysis.
+pitch: Turn web server access logs, even malformed ones, into clean CSV or JSON, and flag the requests that look like attacks.
 repositories:
   - name: www-project-access-log-parser
     url: https://github.com/OWASP/www-project-access-log-parser
-    description: OWASP Foundation Web Repository
+    description: Source code, detection rules, tests and project page of the OWASP Access Log Parser
+    changelog: https://github.com/OWASP/www-project-access-log-parser/commits/master/
 tags:
-  - log-parse
-  - custom-tag-1
-  - custom-tag-2
+  - access-logs
+  - log-analysis
+  - log-parser
+  - incident-response
+  - threat-detection
 type: tool
 website: https://owasp.org/www-project-access-log-parser
