@@ -45,7 +45,7 @@ boolIIS = False #Use IIS settings (set boolExpectDefaultFormat = False and strda
 phpidSignatures = {} #phpids signatures
 customSignatures = {} #IDS signatures for deobfuscated log entries
 boolHead = False
-OutputFormat="csv" #Someday JSON will be supported
+OutputFormat="csv" #"csv" or "json" (one JSON object on each line)
 custom_ids_sig_file="custom_filter.json"
 boolJSON=False
 customJsonFieldNames=None
@@ -99,6 +99,8 @@ def build_cli_parser():
                       help="True or False value if Microsoft IIS logs")
     parser.add_option("-t", "--file-type", action="store", default=None, dest="FileType",
                   help="Specify the type of files to process (e.g., log, csv)")
+    parser.add_option("-e", "--output-format", action="store", type="choice", choices=["csv", "json"], default=None, dest="OutputFormat",
+                  help="Format of the output files: csv (default) or json (JSON Lines: one object on each line, in files ending in .jsonl)")
     parser.add_option("-w", "--headerrow", action="store", default=None, dest="header_row",
                       help="Override auto-detect header row with the this provided value")
     parser.add_option("-c", "--custom-filter", action="store", default="custom_filter.json", dest="custom_ids_sig_file",
@@ -137,7 +139,8 @@ def get_file_settings(file_path, int_column_count=0):
     return False, boolExpectDefaultFormat, strdateFormat, strLineBeginingRE, csv_quotechar, int_columns
 
 def autodetect_format(file_path, header_row):
-    dict_format = get_log_format(file_path,inputEncoding, quotecharacter)
+    #with JSON output every value is written with its column name, so the names must not come from another file
+    dict_format = get_log_format(file_path,inputEncoding, quotecharacter, keep_last_header=OutputFormat != "json")
     if header_row != "":
       int_lc = len(dict_format['header_row'])
       autod_row = dict_format['header_row']
@@ -149,9 +152,30 @@ def autodetect_format(file_path, header_row):
           bool_continue = query_yes_no(f'The supplied header row had {int_hl} columns, but auto-detect identified the log file appears to have {int_lc}. Do you want to continue?\nHere is the auto-detect row followed by what was supplied:\n{autod_row}\n{supplied_row}\n')  # The code forces compliance on the header row. Getting the header row wrong will result in potentially undiserable results.
           if bool_continue == False:
             sys.exit()  
-    if bool_log_header_row and not "json" in dict_format and dict_format['header_row']:
+    if (bool_log_header_row or OutputFormat == "json") and not "json" in dict_format and dict_format['header_row']:
         return  '"' + '","'.join(dict_format['header_row']) + '"' #return auto detect header row
     return header_row #return user provided header_row
+
+def get_field_names(list_header):
+    #column names for JSON output. A name that is there twice gets a number: an object keeps only one value for each name
+    list_names = []
+    for name in list_header:
+        unique_name = name
+        number = 2
+        while unique_name in list_names:
+            unique_name = f"{name}_{number}"
+            number += 1
+        list_names.append(unique_name)
+    return list_names
+
+def format_row(strRow, list_field_names):
+    #strRow is a finished CSV row. JSON output has the same values, each with its column name
+    if OutputFormat != "json":
+        return strRow
+    list_values = next(csv.reader([strRow]))
+    #columns without a name: the header was not detected, or the row has more columns than the header
+    list_names = list_field_names + [f"column{n}" for n in range(len(list_field_names) + 1, len(list_values) + 1)]
+    return json.dumps(dict(zip(list_names, list_values)), ensure_ascii=False)
 
 def phpIDS (strMatchCheck, idsFileHandle):
     global phpidSignatures
@@ -198,10 +222,12 @@ def customIDS (strMatchCheck, idsFileHandle):
             return True
     #print(strMatchCheck)
 
+ids_field_names = ["ID", "Description", "match"]
 def logIDS(fP, logline):
     #logline is id|description|matched text. The matched text may hold "|" and quotes: split only twice and double the quotes
     #makeVisible: the match is written with bidi, zero-width and separator characters as \uXXXX
-    fP.write(Deobfuscate_Web_Log.makeVisible(",".join('"' + field.replace('"', '""') + '"' for field in logline.split("|", 2))) + "\n")
+    strRow = Deobfuscate_Web_Log.makeVisible(",".join('"' + field.replace('"', '""') + '"' for field in logline.split("|", 2)))
+    fP.write(format_row(strRow, ids_field_names) + "\n")
 
 def appendQuote(strRow):
     if right(strRow, 1) != '"':
@@ -312,7 +338,7 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
        else:
            strInputFpath, tmp_header_row=jsonLogParser.parseJSONLogs(strInputFpath,strOutputPath,customJsonFieldNames)
        tmp_input_encoding = "utf-8" #the converted copy is always UTF-8
-       if bool_log_header_row:
+       if bool_log_header_row or OutputFormat == "json":
            str_header_row = '"' + '","'.join(tmp_header_row) + '"' # for the future. Right now we only support certain fields via JSON
            str_header_row = '"ip","user","date","request","status","size"'
 
@@ -349,10 +375,14 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
 
 
     file_extension = ""
-    if OutputFormat:
+    if OutputFormat == "json":
+        file_extension = ".jsonl" #files are appended to, so one object on each line and not one array
+    elif OutputFormat:
         file_extension = "." + OutputFormat
-        ## TODO support JSON output
 
+    list_field_names = [] #only used for JSON output
+    if OutputFormat == "json" and str_header_row != "":
+        list_field_names = get_field_names(next(csv.reader([str_header_row])))
     
     if os.path.isdir(strInputFpath):
         return None
@@ -372,7 +402,7 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
     if boolphpids == True and boolOutputIDS == True:
         try:
             file_handle_ids = io.open(original_out + ".IDS" + file_extension, "a", encoding=outputEncoding) #open file handle for logging IDS matches
-            if file_handle_ids.tell() == 0: #the file is appended to for each input file: write the header once
+            if file_handle_ids.tell() == 0 and OutputFormat != "json": #the file is appended to for each input file: write the header once
                 file_handle_ids.write('"ID","Description","match"' + "\n")
         except IOError as e:
              print(f"Error opening file for IDS logging: {e.strerror}")
@@ -391,9 +421,10 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
             #print(str_header_row)
             if str_header_row != "":
                 #print("header row")
-                f.write(str_header_row + "\n")
-                if boolphpids == True or boolOutputSuspicious == True or boolOutputInteresting == True:#log header for interesting log output
-                    fi.write(str_header_row + "\n")
+                if OutputFormat != "json": #JSON has the names in every row
+                    f.write(str_header_row + "\n")
+                    if boolphpids == True or boolOutputSuspicious == True or boolOutputInteresting == True:#log header for interesting log output
+                        fi.write(str_header_row + "\n")
                 boolHead = True # only write header row once
             queuedRows = []
             reader = csv.reader(strip_nul_bytes(csvfile, nul_lines), delimiter=' ', quotechar=csv_quotechar)
@@ -470,6 +501,8 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
                                         columnCount = len(row) -2 #dynamic row length
                                 else:
                                     boolExcludeRow = True
+                                    if OutputFormat == "json" and not opts.header_row: #the fields can change within a file, after a change to the IIS settings
+                                        list_field_names = get_field_names([name for name in row[1:] if name])
                                     break #skip header row
                             if boolIIS == True and intColumnCount == 1 and ("#Software:" in saniColumn or "#Version:" in saniColumn or "#Date:" in saniColumn):
                                 boolExcludeRow = True
@@ -582,6 +615,7 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
                         if boolExcludeRow == False:
                             #rules have run: show hidden characters as \uXXXX so they cannot reorder, hide or split the row
                             outputRow = Deobfuscate_Web_Log.makeVisible(outputRow)
+                            outputRow = format_row(outputRow, list_field_names)
                             f.write(outputRow + "\n")
                             if boolSuspiciousLineFound == True:
                                 boolSuspiciousLineFound = False
@@ -610,7 +644,10 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
               print(f"{bcolors.WARNING}Warning: File encoding changes may be an indicator of log tampering {bcolors.ENDC}")
       if bool_encoding_fallback == True:
         print(f"{bcolors.WARNING}Warning: File encoding changes may be an indicator of log tampering {bcolors.ENDC}")      
-        return fileProcess(strInputFpath, strFileName, strOutPath, str_header_row = "", int_resume_line=int_line_count, overide_encoding=fallback_encoding, int_column_count=columnCount)
+        str_resume_header = "" #CSV: already written
+        if OutputFormat == "json" and list_field_names:
+            str_resume_header = '"' + '","'.join(list_field_names) + '"'
+        return fileProcess(strInputFpath, strFileName, strOutPath, str_header_row = str_resume_header, int_resume_line=int_line_count, overide_encoding=fallback_encoding, int_column_count=columnCount)
               
 
     if int_parse_errors > 0:
@@ -656,6 +693,8 @@ if opts.boolOutputIDS:
     boolOutputIDS = opts.boolOutputIDS
 if opts.FileType:
     FileTypes=opts.FileType.split(',')
+if opts.OutputFormat:
+    OutputFormat = opts.OutputFormat
 if opts.boolMultiFile:
     boolSingleFile=not opts.boolMultiFile
 if opts.boolIIS:
@@ -699,6 +738,8 @@ def find_unique_filename(base_filename, str_file_extension):
         counter += 1
 
 def header_check(str_previous_header, str_new_header, str_output_path):
+    if OutputFormat == "json": #every row has its column names, so one output file can hold different formats
+        return str_output_path, str_new_header
     if not str_previous_header: #First file we will not have a previous value
         return str_output_path, str_new_header #return current output path and header to be written
     if str_previous_header and str_previous_header != str_new_header: #this needs moved into a function and happen every time a header may change

@@ -7,7 +7,10 @@ strdateFormat = "%d/%b/%Y:%H:%M:%S"
 max_detection_lines = 50 #number of lines to try before giving up on auto-detection (skips blank/truncated lines)
 dict_header_info = {}
 
-def get_log_format(strInputFpath, inputEncoding,quote_char):
+def get_log_format(strInputFpath, inputEncoding,quote_char, keep_last_header=True):
+  #keep_last_header: a file whose format is not recognized gets the header of the file before it
+  if not keep_last_header:
+    dict_header_info.clear()
   list_header = []
   first_row_read = False
   bool_iis_marker = False
