@@ -11,7 +11,7 @@ import logging
 import jsonLogParser
 from optparse import OptionParser
 from Web_Log_Deobfuscate import Deobfuscate_Web_Log
-from detect_log_format import get_log_format, parse_supplied_header, query_yes_no
+from detect_log_format import get_log_format, get_file_format, parse_supplied_header, query_yes_no
 
 
 #config section
@@ -26,7 +26,7 @@ csv_quotechar = '\"'
 strdateFormat = "%d/%b/%Y:%H:%M:%S";#apache datetime format "%d/%b/%Y:%H:%M:%S"    #IIS format "%Y-%b-%d %H:%M:%S"
 outputDateFormat = '%Y-%m-%d %H:%M:%S'
 header_row = "" #Leave blank to automatically detect/create a header row. # supports unquoted comma, tab, and space as argument (will be converted to quoted CSV)
-columnCount = 0 #set to zero to have it dynamically identify the number of columns based on header row (first row). Note not all web servers log header rows
+columnCount = 0 #set to zero to have it dynamically identify the number of columns of each file based on header row (first row). Note not all web servers log header rows
 boolPreprocess = False #preprocessing may be required. See if you get "Error on Row: " message and if so set to True.
 boolExpectDefaultFormat = True #added to improve accuracy of Common/Combined Log Format. Set to False for IIS logs
 #Output settings
@@ -57,6 +57,7 @@ sani_replacement = "" #Replacement for sensitive data found with above regex
 disabled_rules = [] #This is used to disable rules that are not useful or cause false positives.
 output_locks = {} #one lock for each output file, used with --multi-file-output (see process_file)
 output_locks_guard = threading.Lock()
+header_detection_lock = threading.Lock() #get_log_format keeps the last header it found, so one thread at a time
 
 
 logger = logging.getLogger(__name__)
@@ -121,13 +122,22 @@ def config_iis():
     csv_quotechar = '\x07' #https://stackoverflow.com/questions/494054/how-can-i-disable-quoting-in-the-python-2-4-csv-reader
 
 
+def get_file_settings(file_path, int_column_count=0):
+    #The settings that depend on the log format, for one file. The files in a folder can have different formats, and
+    #several threads can be reading them, so what is detected for one file must not change the config section's values
+    if boolJSON:
+        bool_iis_file, int_detected_columns = False, 6 #jsonLogParser's converted copy: ip, user, date, request, status, size
+    else:
+        bool_iis_file, int_detected_columns = get_file_format(file_path, inputEncoding, csv_quotechar)
+        if not bool_autodetect_format:
+            bool_iis_file = boolIIS
+    int_columns = columnCount or int_column_count or int_detected_columns
+    if bool_iis_file:
+        return True, False, "", "", '\x07', int_columns #same values as config_iis
+    return False, boolExpectDefaultFormat, strdateFormat, strLineBeginingRE, csv_quotechar, int_columns
+
 def autodetect_format(file_path, header_row):
-    global boolIIS
     dict_format = get_log_format(file_path,inputEncoding, quotecharacter)
-    if bool_autodetect_format:
-        boolIIS = dict_format['iis']
-        if boolIIS:
-            config_iis()
     if header_row != "":
       int_lc = len(dict_format['header_row'])
       autod_row = dict_format['header_row']
@@ -268,7 +278,8 @@ def process_directory(input_path, output_path, str_header_row = "", file_types=N
             if file_types and not checkForFileTypeMatch(file_name, file_types):
                 continue #skip files that do not match the -t/--file-type filter
 
-            header_row = autodetect_format(file_path, str_header_row)  #todo: option to assume head row consistency and skip future checks  
+            with header_detection_lock:
+                header_row = autodetect_format(file_path, str_header_row)  #todo: option to assume head row consistency and skip future checks  
             # Process individual files
             futures.append(executor.submit(process_file, file_path, file_name, output_path, header_row))
 
@@ -281,9 +292,8 @@ def process_directory(input_path, output_path, str_header_row = "", file_types=N
                 print(f"Error processing file: {e}")
                 #log error
 
-def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="", str_header_row = "", int_resume_line=0, overide_encoding=""):
+def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="", str_header_row = "", int_resume_line=0, overide_encoding="", int_column_count=0):
     global boolHead
-    global columnCount
     boolSuspiciousLineFound = False #tracks when a line contains encoded data. Not global: files can be processed in parallel
     boolIDSdetection = False
     int_line_count = 0
@@ -301,6 +311,7 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
            str_json_copy = strInputFpath
        else:
            strInputFpath, tmp_header_row=jsonLogParser.parseJSONLogs(strInputFpath,strOutputPath,customJsonFieldNames)
+       tmp_input_encoding = "utf-8" #the converted copy is always UTF-8
        if bool_log_header_row:
            str_header_row = '"' + '","'.join(tmp_header_row) + '"' # for the future. Right now we only support certain fields via JSON
            str_header_row = '"ip","user","date","request","status","size"'
@@ -347,6 +358,8 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
         return None
     elif not os.path.exists(strInputFpath):
         return None
+    #local variables with the names of the config section: from here on they hold this file's settings
+    boolIIS, boolExpectDefaultFormat, strdateFormat, strLineBeginingRE, csv_quotechar, columnCount = get_file_settings(strInputFpath, int_column_count)
     if original_output_path == "":
         original_output_path = strOutPath
     if boolSingleFile == True:
@@ -597,7 +610,7 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
               print(f"{bcolors.WARNING}Warning: File encoding changes may be an indicator of log tampering {bcolors.ENDC}")
       if bool_encoding_fallback == True:
         print(f"{bcolors.WARNING}Warning: File encoding changes may be an indicator of log tampering {bcolors.ENDC}")      
-        return fileProcess(strInputFpath, strFileName, strOutPath, str_header_row = "", int_resume_line=int_line_count, overide_encoding=fallback_encoding)
+        return fileProcess(strInputFpath, strFileName, strOutPath, str_header_row = "", int_resume_line=int_line_count, overide_encoding=fallback_encoding, int_column_count=columnCount)
               
 
     if int_parse_errors > 0:

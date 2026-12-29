@@ -59,6 +59,30 @@ def get_log_format(strInputFpath, inputEncoding,quote_char):
   dict_header_info.setdefault("header_row", [])
   return dict_header_info
 
+def get_file_format(strInputFpath, inputEncoding, quote_char):
+  """
+  Returns (True if the file is an IIS log, its number of columns or 0 if unknown).
+  The columns are counted on the line get_log_format takes the header from, so a truncated line before it does not matter.
+  Unlike get_log_format this keeps nothing between files, so several threads can use it at once.
+  """
+  lines_tried = 0
+  with open(strInputFpath, "rt", encoding=inputEncoding, errors="replace") as f:
+    for line in f:
+      line = line.replace("\0", "")
+      if line.startswith("#Fields:"):
+        return True, 0
+      if line.strip() == "" or line[0] == "#":
+        continue
+      lines_tried += 1
+      if lines_tried > max_detection_lines:
+        break
+      try:
+        row = next(csv.reader([line], delimiter=' ', quotechar=quote_char))
+        return False, len(row) if detect_clf_header(row) else 0
+      except (IndexError, ValueError, csv.Error):
+        continue #truncated or malformed: try the next line
+  return False, 0
+
 def detect_clf_header(row):
   """
   Build a header list for a Common/Combined Log Format row.
