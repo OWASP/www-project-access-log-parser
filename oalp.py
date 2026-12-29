@@ -57,6 +57,7 @@ sani_replacement = "" #Replacement for sensitive data found with above regex
 disabled_rules = [] #This is used to disable rules that are not useful or cause false positives.
 output_locks = {} #one lock for each output file, used with --multi-file-output (see process_file)
 output_locks_guard = threading.Lock()
+confirmed_column_counts = set() #numbers of columns the user accepted for a supplied header row that does not fit (see autodetect_format)
 header_detection_lock = threading.Lock() #get_log_format keeps the last header it found, so one thread at a time
 
 
@@ -148,10 +149,11 @@ def autodetect_format(file_path, header_row):
       supplied_row = header_list['header_row']
       int_hl = len(header_list['header_row'])
 
-      if int_hl != int_lc:
+      if int_hl != int_lc and int_lc not in confirmed_column_counts: #ask once, not for every file in a folder
           bool_continue = query_yes_no(f'The supplied header row had {int_hl} columns, but auto-detect identified the log file appears to have {int_lc}. Do you want to continue?\nHere is the auto-detect row followed by what was supplied:\n{autod_row}\n{supplied_row}\n')  # The code forces compliance on the header row. Getting the header row wrong will result in potentially undiserable results.
           if bool_continue == False:
             sys.exit()  
+          confirmed_column_counts.add(int_lc)
     if (bool_log_header_row or OutputFormat == "json") and not "json" in dict_format and dict_format['header_row']:
         return  '"' + '","'.join(dict_format['header_row']) + '"' #return auto detect header row
     return header_row #return user provided header_row
@@ -748,6 +750,7 @@ def header_check(str_previous_header, str_new_header, str_output_path):
     return str_output_path, "" #return current output path and no header since it was already written
     
 previous_header = None
+supplied_header_row = header_row #the user's header row (-w) or "". Every file gets this, never the header detected for the file before it
 original_out_path = strOutputPath
 if os.path.isdir(strInputPath):
     bool_header_logged = False
@@ -763,7 +766,7 @@ if os.path.isdir(strInputPath):
                       continue #skip nested directories and files that do not match the -t/--file-type filter
                   print(subfile_path)
                   if not bool_header_logged or force_header_validation:
-                      header_row = autodetect_format(subfile_path, header_row) #detect format from the file being processed
+                      header_row = autodetect_format(subfile_path, supplied_header_row) #detect format from the file being processed
 
                   strOutputPath, tmp_header = header_check(previous_header, header_row, strOutputPath) # a different/new header means we need a new file for CSV output (once we support JSON output this will not matter for that)
                   fileProcess(subfile_path, subfile, strOutputPath,str_header_row=tmp_header, original_output_path=original_out_path)
@@ -773,12 +776,11 @@ if os.path.isdir(strInputPath):
               if FileTypes and not checkForFileTypeMatch(file, FileTypes):
                   continue #skip files that do not match the -t/--file-type filter
               if not bool_header_logged or force_header_validation:
-                header_row = autodetect_format(os.path.join(strInputPath, file), header_row)
+                header_row = autodetect_format(os.path.join(strInputPath, file), supplied_header_row)
               strOutputPath, tmp_header = header_check(previous_header, header_row, strOutputPath) # a different/new header means we need a new file for CSV output
               fileProcess(os.path.join(strInputPath, file), file, strOutputPath, str_header_row=tmp_header, original_output_path=original_out_path)
               previous_header = header_row
           bool_header_logged = True
-          header_row = ""
 elif os.path.isfile(strInputFilePath):
     fileName = os.path.basename(strInputFilePath)
     header_row = autodetect_format(strInputFilePath, header_row)
