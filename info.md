@@ -1,18 +1,21 @@
 ### Access Log Parser Information
-* [Incubator Project](#)
-* [Tool Project](#)
-* [Version 1.0.5](#)
+* Incubator Project
+* Tool Project
+* For Defenders
+* Version 1.1.0 (December 29, 2026)
 
+### Downloads
+* [Download OALP (.zip)](https://github.com/OWASP/www-project-access-log-parser/archive/refs/heads/master.zip)
 
-### Downloads or Social Links
-* [Download](https://github.com/OWASP/www-project-access-log-parser/archive/refs/heads/master.zip)
+### Documentation
+* [README and options](https://github.com/OWASP/www-project-access-log-parser/blob/master/README.md)
 
 ### Code Repository
-* [repo](https://github.com/OWASP/www-project-access-log-parser)
+* [Source code on GitHub](https://github.com/OWASP/www-project-access-log-parser)
+* [Report an issue](https://github.com/OWASP/www-project-access-log-parser/issues)
 
 ### Change Log
-* [changes](https://github.com/OWASP/www-project-access-log-parser/commits/master/)
-
+* [Recent changes](https://github.com/OWASP/www-project-access-log-parser/commits/master/)
 
 ### Licensing
 
