@@ -63,12 +63,12 @@ def parseJSONLogs(file_path,output_file_path,fieldNames):
 
     output_file_path=output_file_path+"jLogs"
     try:
-        with open(file_path, 'r') as file:
+        with open(file_path, 'rb') as file: # as bytes, json finds out if it is UTF-8 or UTF-16
             original_logs = json.load(file)
     except FileNotFoundError:
         print(f"File not found: {file_path}")
         exit()
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, UnicodeDecodeError):
         print(f"Error decoding JSON in file: {file_path}")
         exit()
 
@@ -78,7 +78,8 @@ def parseJSONLogs(file_path,output_file_path,fieldNames):
     else:
         parsed_logs, tmp_header = parse_original_logs(original_logs, {})
     # Write CLF log entries to a file
-    with open(output_file_path, 'w') as output_file:
+    # backslashreplace: half of a surrogate pair ("\ud83d") is valid in JSON but cannot be written as UTF-8
+    with open(output_file_path, 'w', encoding='utf-8', errors='backslashreplace') as output_file:
         for parsed_log in parsed_logs:
             clf_log_entry = convert_to_clf(parsed_log)
             output_file.write(f"{clf_log_entry}\n")
