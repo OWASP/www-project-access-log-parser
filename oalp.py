@@ -442,9 +442,11 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
                             #remove confidential/sensitive data match
                             saniColumn = re.sub(sani_pattern, sani_replacement, column)
                           
-                            if boolphpids == True and boolSuspiciousLineFound != True:
+                            #a row that is already suspicious (-l, -f) is still checked, until the first rule matches
+                            if boolphpids == True and boolIDSdetection != True:
                                 boolIDSdetection = phpIDS(saniColumn, file_handle_ids)
-                                boolSuspiciousLineFound  = boolIDSdetection
+                                if boolIDSdetection == True:
+                                    boolSuspiciousLineFound = True
                           
  
                             if boolIIS == True and intColumnCount == 1 and "#Fields:" in saniColumn:
@@ -468,7 +470,8 @@ def fileProcess(strInputFpath, strFileName, strOutPath, original_output_path="",
                                 saniColumn = str.replace(saniColumn, quotecharacter,"").replace("\n", "").replace("\rz", "") #remove format characters
                             if boolphpids == True and boolIDSdetection != True:
                                 boolIDSdetection = customIDS(saniColumn.lower(),file_handle_ids)
-                                boolSuspiciousLineFound = boolIDSdetection
+                                if boolIDSdetection == True: #no match must not clear what -l or -f found
+                                    boolSuspiciousLineFound = True
                             if  'HTTP/' in saniColumn:
                                 boolRequestEnding = True
                         
