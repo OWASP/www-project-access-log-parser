@@ -73,7 +73,7 @@ The tests use only the standard library. From the repository folder:
 
                   python -m unittest discover -s tests -v
 
-`tests/test_deobfuscate.py` covers Web_Log_Deobfuscate's decoding, `tests/test_filters.py` the rule files (each rule is checked against log columns the way oalp.py applies it: default_filter.json on the raw column, custom_filter.json after deobfuscation), `tests/test_oalp_cli.py` runs oalp.py on a small IIS log (-m -p -r -d), and `tests/test_multi_file.py` runs it on JSON logs (-j, --field-names) and on folders with --multi-file-output. The attack and benign columns are in `tests/oalp_test_support.py`.
+`tests/test_deobfuscate.py` covers Web_Log_Deobfuscate's decoding, `tests/test_filters.py` the rule files (each rule is checked against log columns the way oalp.py applies it: default_filter.json on the raw column, custom_filter.json after deobfuscation), `tests/test_oalp_cli.py` runs oalp.py on a small IIS log (-m -p -r -d), `tests/test_multi_file.py` runs it on JSON logs (-j, --field-names) and on folders with --multi-file-output, and `tests/test_interesting.py` checks what reaches the .interesting file when -l, -f and -p are combined. The attack and benign columns are in `tests/oalp_test_support.py`.
 
 ## Contributions
 * ### [P-venkatsai](https://github.com/P-venkatsai) - The first community contribution and a significant one at that.
