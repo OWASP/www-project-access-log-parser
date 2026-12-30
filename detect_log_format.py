@@ -97,10 +97,7 @@ def detect_clf_header(row):
   list_header = []
   boolMatch = re.match(strLineBeginingRE, row[0])
   if boolMatch:
-    list_header = ["ip"]
-    if row[1] == "-":
-      list_header.append("identd")
-      list_header.append("user")
+    list_header = ["ip", "identd", "user"] #both fields are always in a common log row, name or "-"
     if bool_date_found == False and row[3][0:1] == "[":# format date time
       try:
         time.strptime( row[3][1:], strdateFormat)
@@ -109,7 +106,7 @@ def detect_clf_header(row):
       list_header.append("time")
       list_header.append("offset")
       offset = 0
-      if ('GET' in row[5] or 'POST' in row[5] or 'PUT' in row[5]  or 'HEAD' in row[5]  or 'PUT' in row[5]  or 'DELETE' in row[5]) and bool_request_ending == False:
+      if (row[5].split() or [''])[0].strip('"') in ('GET', 'POST', 'PUT', 'HEAD', 'DELETE', 'PATCH', 'OPTIONS', 'TRACE', 'CONNECT') and bool_request_ending == False:
         if 'HTTP/' in row[5]:
           list_header.append("request")
           bool_request_ending = True
