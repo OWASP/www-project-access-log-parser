@@ -133,22 +133,18 @@ def detect_clf_header(row):
   return list_header
 
 def parse_supplied_header(supplied_header):
-
-  if ", " in supplied_header:
-    #print("comma space")
-    list_header = supplied_header.split(", ")
-  elif "," in supplied_header:
-    #print("comma")
-    list_header = supplied_header.split(",")
+  if "," in supplied_header:
+    #csv reading, so quoted names like "ip","user" lose their quotes
+    list_header = [name.strip() for name in next(csv.reader([supplied_header]))]
   elif "\t" in supplied_header:
-    #print("tab")
     list_header = supplied_header.split("\t")
   elif " " in supplied_header:
-    #print("space")
     list_header = supplied_header.split(" ")
+  else:
+    list_header = [supplied_header] #one column log, one name
   dict_header_info["header_row"] = list_header
   return dict_header_info
-    
+
 def query_yes_no(question, default="yes"):#https://stackoverflow.com/questions/3041986/apt-command-line-interface-like-yes-no-input
     """Ask a yes/no question via raw_input() and return their answer.
 
